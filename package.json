@@ -1,0 +1,11 @@
+{
+  "name": "qiqi",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "奇奇 · 儿童智能语音陪伴助手 Web MVP",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test tests/smoke.test.mjs"
+  }
+}

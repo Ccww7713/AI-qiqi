@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="day">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#06101f" />
+  <title>奇奇 · 小恐龙陪伴助手</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <script src="/theme-init.js"></script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body data-scene="photo">
+  <div class="app" id="app">
+    <header class="status-bar">
+      <div class="status-left">
+        <button id="parent-btn" class="brand-btn" type="button" aria-label="长按打开家长设置" title="长按打开家长设置">
+          <svg class="brand-mini" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="34" r="24" fill="currentColor"/><ellipse cx="32" cy="42" rx="14" ry="12" fill="#fff3cf"/><circle cx="24" cy="28" r="6" fill="#fff"/><circle cx="40" cy="28" r="6" fill="#fff"/><circle cx="25" cy="29" r="3" fill="#173b3f"/><circle cx="41" cy="29" r="3" fill="#173b3f"/><path d="M26 40 Q32 45 38 40" stroke="#173b3f" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg>
+          <span class="brand-name">奇奇</span>
+        </button>
+        <div class="signal" id="signal" data-bars="3" aria-label="网络信号">
+          <span class="signal-bars" id="signal-bars"><i></i><i></i><i></i><i></i></span>
+          <span id="network-text" class="signal-text">在线</span>
+        </div>
+      </div>
+      <div class="clock" aria-label="当前时间">
+        <span id="clock-time" class="clock-time">--:--</span>
+        <span id="clock-date" class="clock-date"></span>
+      </div>
+      <div class="status-right">
+        <div class="volume" id="volume" data-level="4" aria-label="音量">
+          <span class="volume-bars" id="volume-bars"><i></i><i></i><i></i><i></i><i></i></span>
+        </div>
+        <button id="mute-btn" class="top-btn" type="button" aria-label="静音" title="静音">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="sound-wave" d="M16 8.5c1.2 1 1.2 6 0 7" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><path class="mute-slash" d="M16 8l5 8M21 8l-5 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="display:none"/></svg>
+        </button>
+        <button id="sleep-btn" class="top-btn" type="button" aria-label="长按休眠" title="长按休眠">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15.2A8.2 8.2 0 0 1 8.8 4 8.4 8.4 0 1 0 20 15.2z" fill="currentColor"/><path d="M17.5 5.5l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6z" fill="currentColor"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="net-banner" id="net-banner" role="status" hidden></div>
+
+    <main class="stage" id="stage">
+      <div class="scene" id="scene" aria-hidden="true">
+        <img class="scene-layer scene-day" src="/assets/scenes/day.webp" alt="" draggable="false" decoding="async" />
+        <img class="scene-layer scene-night" src="/assets/scenes/night.webp" alt="" draggable="false" decoding="async" />
+        <div class="scene-fx scene-fx-day">
+          <span class="fx-bird bird-a"><svg viewBox="0 0 44 18"><path d="M2 13C9 3 15 3 22 11c7-8 13-8 20 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+          <span class="fx-bird bird-b"><svg viewBox="0 0 44 18"><path d="M2 13C9 3 15 3 22 11c7-8 13-8 20 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+          <span class="fx-butterfly bf-a"><i></i><i></i></span>
+          <span class="fx-butterfly bf-b"><i></i><i></i></span>
+          <span class="fx-petal pt-a"></span>
+          <span class="fx-petal pt-b"></span>
+          <span class="fx-petal pt-c"></span>
+          <span class="fx-petal pt-d"></span>
+        </div>
+        <div class="scene-fx scene-fx-night">
+          <span class="fx-firefly" style="--x:10%;--y:72%;--d:0s;--s:6.5s"></span>
+          <span class="fx-firefly" style="--x:18%;--y:64%;--d:1.2s;--s:8s"></span>
+          <span class="fx-firefly" style="--x:30%;--y:78%;--d:2.4s;--s:7s"></span>
+          <span class="fx-firefly" style="--x:64%;--y:74%;--d:0.7s;--s:9s"></span>
+          <span class="fx-firefly" style="--x:74%;--y:66%;--d:1.8s;--s:7.5s"></span>
+          <span class="fx-firefly" style="--x:84%;--y:76%;--d:3.1s;--s:8.5s"></span>
+          <span class="fx-firefly" style="--x:52%;--y:84%;--d:2.2s;--s:6.8s"></span>
+          <span class="fx-firefly" style="--x:40%;--y:58%;--d:4s;--s:9.5s"></span>
+          <span class="fx-meteor"></span>
+        </div>
+      </div>
+      <div class="night-scene" aria-hidden="true">
+        <div class="stars"></div>
+        <div class="moon"></div>
+        <div class="cloud cloud-a"></div>
+        <div class="cloud cloud-b"></div>
+        <div class="hill hill-a"></div>
+        <div class="hill hill-b"></div>
+      </div>
+      <div class="stage-inner">
+        <div class="listen-ring" id="listen-ring" aria-hidden="true"></div>
+        <div class="mascot-wrap" id="mascot-wrap" title="轻点奇奇可以打断">
+          <div class="qiqi-avatar" id="qiqi" data-state="idle" data-mouth="open" role="img" aria-label="小恐龙奇奇">
+            <img class="qiqi-layer qiqi-base" src="/assets/qiqi/base.webp" alt="" width="1000" height="1000" draggable="false" decoding="async" />
+            <img class="qiqi-layer qiqi-mouth" src="/assets/qiqi/base-closed.webp" alt="" width="1000" height="1000" draggable="false" decoding="async" />
+            <img class="qiqi-layer qiqi-think" src="/assets/qiqi/think.webp" alt="" width="1000" height="1000" draggable="false" decoding="async" />
+            <img class="qiqi-layer qiqi-sleep" src="/assets/qiqi/sleep.webp" alt="" width="1000" height="1000" draggable="false" decoding="async" />
+            <span class="qiqi-fx qiqi-bubble" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="qiqi-fx qiqi-zzz" aria-hidden="true"><b>Z</b><b>Z</b><b>Z</b></span>
+            <span class="qiqi-fx qiqi-notes" aria-hidden="true"><b>♪</b><b>♫</b><b>♪</b></span>
+          </div>
+          <svg class="mascot-fallback" id="qiqi-fallback" viewBox="0 0 420 420" role="img" aria-label="小恐龙奇奇" hidden>
+            <ellipse class="mascot-shadow" cx="210" cy="392" rx="118" ry="20" fill="#2f7d68" opacity=".16"/>
+            <g class="mascot-tail">
+              <path d="M282 300 C342 318 388 286 404 232 C382 272 338 294 292 288 Z" fill="#63c796"/>
+              <path d="M360 268 C378 260 390 248 398 232 C380 252 364 262 350 268 Z" fill="#8fe1b1"/>
+            </g>
+            <g class="mascot-legs">
+              <ellipse cx="166" cy="372" rx="38" ry="25" fill="#63c796"/>
+              <ellipse cx="254" cy="372" rx="38" ry="25" fill="#63c796"/>
+              <ellipse cx="166" cy="377" rx="24" ry="12" fill="#d6f5c8"/>
+              <ellipse cx="254" cy="377" rx="24" ry="12" fill="#d6f5c8"/>
+            </g>
+            <ellipse cx="210" cy="288" rx="112" ry="100" fill="#7ed6a5"/>
+            <ellipse cx="210" cy="302" rx="68" ry="72" fill="#fff3cf"/>
+            <path d="M224 350 Q232 364 240 350" fill="none" stroke="#e9d9a4" stroke-width="3" stroke-linecap="round"/>
+            <g class="mascot-spikes">
+              <path d="M300 120 L340 82 L332 142 Z" fill="#f6a94a"/>
+              <path d="M318 172 L360 142 L348 198 Z" fill="#f6a94a"/>
+              <path d="M326 226 L372 208 L354 252 Z" fill="#f6a94a"/>
+            </g>
+            <g class="mascot-arms">
+              <ellipse cx="118" cy="286" rx="27" ry="42" fill="#6ccb97" transform="rotate(18 118 286)"/>
+              <ellipse cx="302" cy="286" rx="27" ry="42" fill="#6ccb97" transform="rotate(-18 302 286)"/>
+              <ellipse cx="108" cy="318" rx="13" ry="9" fill="#d6f5c8"/>
+              <ellipse cx="312" cy="318" rx="13" ry="9" fill="#d6f5c8"/>
+            </g>
+            <g class="mascot-head">
+              <path d="M200 78 Q206 58 224 62 Q218 82 212 96 Z" fill="#63c796"/>
+              <ellipse cx="210" cy="170" rx="106" ry="96" fill="#7ed6a5"/>
+              <ellipse cx="238" cy="198" rx="64" ry="46" fill="#9be3b8"/>
+              <ellipse cx="262" cy="183" rx="5" ry="4" fill="#3d8b70" opacity=".55"/>
+              <ellipse cx="278" cy="183" rx="5" ry="4" fill="#3d8b70" opacity=".55"/>
+              <ellipse cx="150" cy="206" rx="17" ry="12" fill="#ff9e9e" opacity=".55"/>
+              <ellipse cx="286" cy="208" rx="17" ry="12" fill="#ff9e9e" opacity=".55"/>
+              <g class="mascot-eyes">
+                <ellipse cx="176" cy="154" rx="25" ry="28" fill="#fffdf6"/>
+                <ellipse cx="250" cy="154" rx="25" ry="28" fill="#fffdf6"/>
+                <circle cx="181" cy="158" r="13" fill="#173b3f"/>
+                <circle cx="255" cy="158" r="13" fill="#173b3f"/>
+                <circle cx="177" cy="152" r="4.6" fill="#fff"/>
+                <circle cx="251" cy="152" r="4.6" fill="#fff"/>
+                <circle cx="186" cy="164" r="2.2" fill="#fff" opacity=".8"/>
+                <circle cx="260" cy="164" r="2.2" fill="#fff" opacity=".8"/>
+              </g>
+              <g class="mascot-mouth">
+                <path d="M198 212 Q220 242 250 210" fill="none" stroke="#245c48" stroke-width="6" stroke-linecap="round"/>
+                <path d="M211 224 Q223 238 236 222" fill="#ff9393"/>
+              </g>
+              <g class="mascot-scarf">
+                <path d="M154 242 Q210 268 266 242 L260 264 Q210 288 160 264 Z" fill="#4fa3ff"/>
+                <path d="M258 252 L270 300 L250 292 L240 258 Z" fill="#3b8fe8"/>
+                <path d="M208 248 L214 257 L224 259 L216 267 L218 277 L208 272 L198 277 L200 267 L192 259 L202 257 Z" fill="#ffd75e"/>
+              </g>
+            </g>
+          </svg>
+        </div>
+        <div class="final-answer" id="final-answer">你好呀，我是奇奇。</div>
+        <div class="stage-media" id="stage-media"></div>
+        <div class="voice-state" id="voice-state">说「你好，奇奇」叫醒我</div>
+      </div>
+    </main>
+
+    <button id="drawer-tab" class="drawer-tab" type="button" aria-label="打开对话记录">
+      <span class="drawer-tab-icon">☰</span>
+      <span>对话</span>
+    </button>
+
+    <aside class="drawer" id="drawer" hidden aria-label="对话记录">
+      <div class="drawer-head">
+        <div><span class="drawer-dot"></span>对话记录</div>
+        <button id="drawer-close" class="top-btn small" type="button" aria-label="关闭对话记录">✕</button>
+      </div>
+      <div class="drawer-list" id="drawer-list"></div>
+    </aside>
+
+    <div class="sheet-overlay" id="parent-sheet" hidden>
+      <div class="sheet-card" role="dialog" aria-modal="true" aria-label="家长设置">
+        <div class="sheet-head">
+          <div><span class="eyebrow">家长设置</span><h2>奇奇的小房间</h2></div>
+          <button id="parent-close" class="top-btn small" type="button" aria-label="关闭">✕</button>
+        </div>
+        <div class="sheet-body">
+          <div class="field-grid">
+            <label class="field"><span>孩子年龄</span>
+              <select id="age-select" class="select">
+                <option value="3-5">3–5 岁</option>
+                <option value="6-8">6–8 岁</option>
+                <option value="9-10">9–10 岁</option>
+              </select>
+            </label>
+            <label class="field"><span>城市（天气用）</span>
+              <input id="city-input" class="input" type="text" maxlength="20" placeholder="北京" />
+            </label>
+            <label class="field"><span>奇奇的声音</span>
+              <span class="voice-row">
+                <select id="voice-select" class="select">
+                  <option value="zh_male_naiqimengwa_uranus_bigtts">奶气萌娃（小男孩）</option>
+                  <option value="zh_male_liangsangmengzai_uranus_bigtts">亮嗓萌仔（小男孩）</option>
+                </select>
+                <button id="voice-preview" class="preview-btn" type="button">试听</button>
+              </span>
+            </label>
+            <label class="field"><span>说话速度</span>
+              <select id="rate-select" class="select">
+                <option value="-3">慢一点</option>
+                <option value="0">正常</option>
+                <option value="3">快一点</option>
+              </select>
+            </label>
+            <label class="field"><span>收音灵敏度</span>
+              <select id="sensitivity-select" class="select">
+                <option value="2.5">高（小声也能听见）</option>
+                <option value="3.5">中（推荐）</option>
+                <option value="5">低（路噪大时）</option>
+              </select>
+            </label>
+            <label class="field"><span>显示主题</span>
+              <select id="theme-select" class="select">
+                <option value="auto">自动（夜间深色）</option>
+                <option value="day">白天</option>
+                <option value="night">夜间</option>
+              </select>
+            </label>
+            <label class="field"><span>音量</span>
+              <input id="volume-range" class="range" type="range" min="0" max="100" step="5" value="80" />
+            </label>
+            <label class="field switch-field"><span>开发者模式（显示思考）</span>
+              <input id="dev-toggle" class="switch" type="checkbox" />
+            </label>
+          </div>
+          <div class="cap-panel">
+            <div class="cap-title">能力自检</div>
+            <div id="cap-list" class="cap-list">读取中……</div>
+          </div>
+          <div class="manual-box">
+            <div class="cap-title">语音不可用时的文字测试</div>
+            <div class="manual-row">
+              <input id="manual-input" class="input" type="text" maxlength="300" placeholder="给奇奇打字……" />
+              <button id="manual-send" class="primary-btn" type="button">发送</button>
+            </div>
+            <button id="browser-listen" class="link-btn" type="button">麦克风识别不可用时，用浏览器说一句</button>
+          </div>
+          <p class="fine-print">奇奇是 AI 小恐龙，不是真人。网络信号/音量是本机应用状态，未来可接车机 API。语音在休眠时关闭。隐私说明见 README。</p>
+        </div>
+        <div class="sheet-actions">
+          <button id="parent-save" class="primary-btn" type="button">保存设置</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="mic-prompt" id="mic-prompt" hidden>
+      <span class="mic-prompt-dot" aria-hidden="true"></span>
+      <span id="mic-prompt-text">麦克风没打开，奇奇听不见</span>
+      <button id="mic-prompt-retry" class="mic-prompt-btn" type="button">开启语音</button>
+      <button id="mic-prompt-help" class="mic-prompt-link" type="button">帮助</button>
+    </div>
+
+    <div class="sound-prompt" id="sound-prompt" role="status" hidden>
+      <span class="sound-dot" aria-hidden="true"></span>
+      <span>奇奇的声音要等你点一下</span>
+      <button id="sound-prompt-btn" type="button" class="sound-prompt-btn">打开声音</button>
+    </div>
+    <div class="sheet-overlay" id="mic-sheet" hidden>
+      <div class="sheet-card mic-card" role="dialog" aria-modal="true" aria-label="麦克风帮助">
+        <div class="sheet-head">
+          <div><span class="eyebrow">语音</span><h2>麦克风没有打开</h2></div>
+          <button id="mic-close" class="top-btn small" type="button" aria-label="关闭">✕</button>
+        </div>
+        <div class="sheet-body">
+          <p id="mic-help-text" class="mic-help-text"></p>
+          <div class="mic-help-actions">
+            <button id="mic-retry" class="secondary-btn" type="button">重新试一次</button>
+            <button id="mic-newtab" class="secondary-btn" type="button" hidden>在新窗口打开</button>
+          </div>
+          <ol class="mic-steps">
+            <li>点地址栏左侧的锁/麦克风图标 → 站点权限 → 麦克风 → <b>允许</b>，然后刷新。</li>
+            <li>Windows：设置 → 隐私和安全性 → 麦克风 → 打开「允许应用访问麦克风」。</li>
+            <li>退出正在使用麦克风的会议、录音、语音软件，再试一次。</li>
+            <li>用局域网 IP 或车机访问时必须走 HTTPS；本机可用 http://127.0.0.1:5288。</li>
+          </ol>
+          <p class="fine-print">也可以长按左上角「奇奇」打开家长设置，用打字或浏览器识别说一句。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="sheet-overlay sleep-overlay" id="sleep-overlay" hidden>
+      <div class="sleep-card">
+        <div class="sleep-moon">☾</div>
+        <h2>奇奇睡着啦</h2>
+        <p>唤醒词已暂停，防止误唤醒。<br/>家长长按下面的按钮 1.2 秒可以叫醒。</p>
+        <button id="wake-btn" class="sleep-wake" type="button">长按 1.2 秒唤醒</button>
+      </div>
+    </div>
+
+    <div class="sheet-overlay rest-overlay" id="rest-overlay" hidden>
+      <div class="sleep-card rest-card">
+        <div class="sleep-moon">🌤️</div>
+        <h2>休息一下</h2>
+        <p>奇奇眼睛有点累啦。你可以去喝口水，或者看看窗外。</p>
+        <div id="rest-countdown" class="rest-countdown">休息 5 分钟</div>
+      </div>
+    </div>
+
+    <div class="media-viewer" id="media-viewer" hidden>
+      <button id="viewer-close" class="viewer-close" type="button" aria-label="关闭大图">✕</button>
+      <div class="viewer-body" id="viewer-body"></div>
+    </div>
+
+    <div class="hold-hint" id="hold-hint" role="status" hidden>
+      <span id="hold-hint-text">按住不放</span>
+      <span class="hold-bar" id="hold-hint-bar"><i></i></span>
+    </div>
+
+    <div id="toast" class="toast" hidden></div>
+  </div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

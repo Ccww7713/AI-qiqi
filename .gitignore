@@ -1,0 +1,30 @@
+# 运行时数据：日志、生成的图片/视频、会话落盘
+data/
+
+# 依赖
+node_modules/
+
+# 备份、截图、浏览器 profile（动辄几百 MB）
+.tmp/
+
+# 日志
+*.log
+
+# 密钥与本地环境：一律不入库
+.env
+.env.local
+.env.*
+!.env.example
+credentials.yaml
+.credentials.yaml
+credential.yml
+secrets.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# 系统垃圾
+.DS_Store
+Thumbs.db
+desktop.ini
