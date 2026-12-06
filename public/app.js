@@ -7,6 +7,7 @@ import { WAKE_REPLY, WAKE_ACK_DELAY_MS, isWakeEcho } from './wake-ack.js'
 import { PARENT_HOLD_MS, UNDO_WINDOW_MS, PARENT_IDLE_CLOSE_MS } from './parent-gate.js'
 import { resolveMicStatus } from './mic-status.js'
 import { classifyVoiceError, voiceErrorToast } from './voice-errors.js'
+import { memoryState, loadLines, observeTurn } from './memory-bridge.js'
 
 const $ = (selector, root = document) => root.querySelector(selector)
 const now = () => Date.now()
@@ -126,6 +127,7 @@ const els = {
   drawerList: $('#drawer-list'),
   drawerClose: $('#drawer-close'),
   parentSheet: $('#parent-sheet'),
+  memoryStatus: $('#memory-status'),
   parentClose: $('#parent-close'),
   parentSave: $('#parent-save'),
   ageSelect: $('#age-select'),
@@ -577,6 +579,7 @@ function handleEvent(message) {
       break
     case 'done':
       completeTurn()
+      rememberTurn()
       break
     case 'error':
       showToast(message.friendly || '奇奇刚才没听清，我们再说一次好不好？')
@@ -682,6 +685,34 @@ function maybeAudioIdle() {
   }
 }
 
+// 这一轮说完再记，不挡孩子说话；写不进去就交给模块自己的队列。
+function rememberTurn() {
+  const said = state.lastSentText
+  state.lastSentText = ''
+  if (!said) return
+  observeTurn(said)
+    .then((result) => {
+      if (result.facts || result.moments) updateMemoryHint()
+    })
+    .catch(() => {})
+}
+
+function updateMemoryHint() {
+  if (!els.memoryStatus) return
+  if (!memoryState.available) {
+    els.memoryStatus.dataset.state = 'off'
+    els.memoryStatus.textContent = '未启用'
+    return
+  }
+  if (!memoryState.online) {
+    els.memoryStatus.dataset.state = 'offline'
+    els.memoryStatus.textContent = '离线 · 本机快照'
+    return
+  }
+  els.memoryStatus.dataset.state = 'online'
+  els.memoryStatus.textContent = memoryState.lines.length ? '在线 · ' + memoryState.lines.length + ' 条' : '在线 · 还没记住什么'
+}
+
 function sendUserText(text) {
   const value = String(text || '').trim().slice(0, 300)
   if (!value) return
@@ -723,7 +754,10 @@ function sendUserText(text) {
   closeViewer()
   setAnswerLayout('')
   voice.onTurnStarted()
-  wsSend({ type: 'user_text', text: value })
+  state.lastSentText = value
+  const payload = { type: 'user_text', text: value }
+  if (memoryState.lines.length) payload.memory = memoryState.lines
+  wsSend(payload)
   if (!els.drawer.hidden) renderDrawer()
 }
 
@@ -1569,6 +1603,8 @@ function openParent() {
   renderCapabilities()
   els.parentSheet.hidden = false
   resetParentIdle()
+  // 家长打开时再核对一次记忆状态，避免开机那次偶发超时一直显示「离线」
+  loadLines().then(updateMemoryHint).catch(() => {})
 }
 
 function closeParent() {
@@ -1889,6 +1925,7 @@ function init() {
   setInterval(applyTheme, 60000)
   setInterval(updateNetwork, 15000)
   connect()
+  loadLines().then(updateMemoryHint).catch(() => {})
   setTimeout(autoStart, 500)
 }
 

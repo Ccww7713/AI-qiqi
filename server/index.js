@@ -41,7 +41,7 @@ const MIME = {
 function setSecurity(res) {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'no-referrer')
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; font-src 'self';")
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss: https://oxhkqxrikwwxklaktpts.supabase.co; font-src 'self';")
 }
 
 function json(res, status, value) {
@@ -224,6 +224,7 @@ wss.on('connection', (ws) => {
     if (message.type === 'user_text') {
       const text = String(message.text || '').trim().slice(0, 300)
       if (!text) return
+      const memory = Array.isArray(message.memory) ? message.memory : []
       session.abort?.abort(new Error('新的一轮'))
       const seq = ++turnSeq
       const controller = new AbortController()
@@ -231,7 +232,7 @@ wss.on('connection', (ws) => {
       const guardedSend = (obj) => { if (seq === turnSeq) send(obj) }
       session.turnInFlight = true
       send({ type: 'state', phase: 'thinking' })
-      runTurn(session, text, guardedSend, controller.signal)
+      runTurn(session, text, guardedSend, controller.signal, memory)
         .catch(error => {
           if (!controller.signal.aborted) {
             logError('turn_failed', error)

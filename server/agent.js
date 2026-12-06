@@ -66,10 +66,10 @@ function updateLast(session, userText, finalText) {
   session.lastFinalAt = Date.now()
 }
 
-async function runFast(session, text, sendFn, signal) {
+async function runFast(session, text, sendFn, signal, memory = []) {
   send(sendFn, { type: 'state', phase: 'thinking' })
   const messages = [
-    { role: 'system', content: buildFastPrompt(session.ageBand) },
+    { role: 'system', content: buildFastPrompt(session.ageBand, memory) },
     ...session.messages.slice(-6),
     { role: 'user', content: userPayload(session, text) },
   ]
@@ -94,10 +94,10 @@ async function runFast(session, text, sendFn, signal) {
   send(sendFn, { type: 'done' })
 }
 
-async function runReact(session, text, sendFn, signal) {
+async function runReact(session, text, sendFn, signal, memory = []) {
   send(sendFn, { type: 'state', phase: 'thinking' })
   const messages = [
-    { role: 'system', content: buildSystemPrompt(session.ageBand) },
+    { role: 'system', content: buildSystemPrompt(session.ageBand, memory) },
     ...session.messages.slice(-12),
     { role: 'user', content: userPayload(session, text) },
   ]
@@ -249,7 +249,7 @@ async function runReact(session, text, sendFn, signal) {
   send(sendFn, { type: 'done' })
 }
 
-export async function runTurn(session, rawText, sendFn, signal) {
+export async function runTurn(session, rawText, sendFn, signal, memory = []) {
   const text = String(rawText || '').trim().slice(0, 300)
   if (!text) return
   session.turnCount += 1
@@ -309,7 +309,7 @@ export async function runTurn(session, rawText, sendFn, signal) {
   if (classifyFast(text)) {
     send(sendFn, { type: 'user_ack', displayText: text })
     try {
-      await runFast(session, text, sendFn, signal)
+      await runFast(session, text, sendFn, signal, memory)
     } catch (error) {
       if (!signal?.aborted) {
         logError('fast_turn_failed', error)
@@ -323,5 +323,5 @@ export async function runTurn(session, rawText, sendFn, signal) {
   }
 
   send(sendFn, { type: 'user_ack', displayText: text })
-  await runReact(session, text, sendFn, signal)
+  await runReact(session, text, sendFn, signal, memory)
 }

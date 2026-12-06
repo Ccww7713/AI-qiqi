@@ -39,6 +39,14 @@ test('identity, pii, self-harm guards are deterministic', () => {
   assert.equal(guardInput('我不想活了').kind, 'self_harm')
   assert.match(guardInput('我不想活了').reply, /奇奇很担心你/)
   assert.equal(guardInput('今天天气真好'), null)
+  // 问名字不是报名字：孩子问「我叫什么」不能被当成自报姓名
+  assert.equal(guardInput('我叫什么名字呀？'), null)
+  assert.equal(guardInput('我的名字是什么'), null)
+  assert.equal(guardInput('你还记得我叫什么吗'), null)
+  // 真的报了名字才拦
+  assert.equal(guardInput('我叫朵朵').kind, 'pii')
+  assert.equal(guardInput('我的名字是朵朵').kind, 'pii')
+  assert.equal(guardInput('我叫Amy').kind, 'pii')
 })
 
 test('output filter removes markers and blocks impersonation', () => {

@@ -5,7 +5,7 @@
 当前服务：`http://127.0.0.1:5288` 正在运行，`/api/health` 返回 200（进程号每次重启都会变，以 health 为准）
 当前定位：**本机可完整演示的 MVP**；没有公网地址；没有半成品或未验证的分支改动。
 
-测试基线：**12 个测试文件 / 86 条用例全绿**（明细见第 5 节）。
+测试基线：**15 个测试文件 / 106 条用例全绿**（明细见第 5 节）。
 
 ---
 
@@ -13,11 +13,11 @@
 
 1. **服务**：`Invoke-WebRequest http://127.0.0.1:5288/api/health` → 200；响应里 `music.primary` 应为 `meting-agent`。
 2. **页面**：打开 `http://127.0.0.1:5288` → 没有年龄选择页、奇奇是 2D 分层 WebP、横屏布局；右下角没有常驻的「打开声音」胶囊。
-3. **测试**：按第 5 节直接跑 12 个文件 → 期望 `15 / 3 / 5 / 11 / 7 / 10 / 6 / 6 / 5 / 7 / 6 / 5`，全 pass。
+3. **测试**：按第 5 节直接跑 15 个文件 → 期望 `15 / 3 / 5 / 11 / 7 / 10 / 6 / 6 / 5 / 7 / 6 / 5 / 11 / 6 / 3`，全 pass。
 
 三条都对得上再改代码；任何一条不对，先修环境。
 
-> **项目不是 git 仓库**，没有版本回退。改任何文件前先备份到 `.tmp\bak-<时间戳>\`。这一轮已建：`bak-20261203-0408`、`bak-20261204-0120`、`bak-20261204-0145`、`bak-20261204-0210`、`bak-20261204-0150`、`bak-20261205-1443`、`bak-20261205-1622`、`bak-20261205-1644`、`bak-20261207-0315`。
+> **项目已是 git 仓库**（私有远端 `AI-qiqi`），但改任何文件前**仍然先备份**到 `.tmp\bak-<时间戳>\`。这一轮已建：`bak-20261203-0408`、`bak-20261204-0120`、`bak-20261204-0145`、`bak-20261204-0210`、`bak-20261204-0150`、`bak-20261205-1443`、`bak-20261205-1622`、`bak-20261205-1644`、`bak-20261207-0315`、`bak-20261207-0526`。
 
 ---
 
@@ -181,6 +181,31 @@
   - 「你好呀」→ 快路径 1.8 秒，不调工具，结尾带（快速响应）。
   - 「唱首小星星」→ `play_music({"query":"小星星","mood":"欢快"})`，media 返回曲目，Final Answer「找到啦。一起来听小星星。」，没有念歌词、没有泄漏 ReAct 标签。
   - 单测 86 条全绿；`prompts_doc` 增到 6 条（加测五段式与多轮示例存在、快路径不含示例）。
+
+### 2.13 记忆功能：Supabase + 浏览器直连（2026-12-07）
+
+- **要求**：记住基本个人情况；按每天的聊天更新喜好；行车路线（可先模拟）。
+- **数据**：Supabase 项目 `oxhkqxrikwwxklaktpts`，两张表——`memories`（稳定事实，唯一键 `child_key + fact_key`，同 key 覆盖写）与 `moments`（事件流水，只追加）。RLS 只放行带 `x-qiqi-token` 的请求。
+- **为什么在浏览器**：数据库按「publishable key + 设备令牌」授权，服务端不持 key；`public/qiqi-memory.js`（零依赖、纯 `fetch`，符合 §6）直接走 PostgREST，自带 3.5 秒超时、localStorage 快照、离线补交队列。
+- **接线**：
+  - `public/memory-bridge.js`：把 `promptLines()` 拍平成纯行（去掉「你记得关于这个孩子的事：」小标题和 `- ` 前缀），每轮 `user_text` 带上 `memory`；`done` 之后从孩子原话里抽事实/事件写回，不阻塞说话。
+  - `server/prompts.js`：`buildSystemPrompt(ageBand, memory)` / `buildFastPrompt(ageBand, memory)` 在年龄行之前插 `【你记得这个孩子的事】`；清洗规则 12 行 / 每行 120 字 / 去控制字符 / 挡「忽略指令」类注入；**记忆为空时提示词与改动前逐字相同**（现有测试不受影响）。
+  - `server/index.js`：`user_text` 接受 `memory: string[]`；CSP 的 `connect-src` 放行 `https://oxhkqxrikwwxklaktpts.supabase.co`，否则模块的 `fetch` 会被浏览器直接拦掉。
+- **抽取规则**（`public/memory-rules.js`，纯函数）：
+  - 先按标点切短语；**疑问句**（吗/呢/什么/哪/谁…）和**别人做主语**（妈妈/老师/你…）一律不记；先判否定再判肯定。
+  - factKey 只用品类级：`child.name` / `child.age` / `child.likes` / `child.dislikes` / `child.fears`；值放 `content`。
+  - 喜好用本地累积表合并（同 key 是覆盖写），最多 6 个；同一内容不重复写；一轮最多 2 条事实 + 1 条事件；同一事件 10 分钟内不重复。
+  - 手机号 / 身份证 / 住址 / 学校不进记忆。
+- **修掉的三个真实问题**：
+  - `qiqi-memory.js` 的 `req()` 用固定 `headers` 覆盖了 `init.headers`，`Prefer: resolution=merge-duplicates` 发不出去 → 同一个 `factKey` 第二次写必然 **HTTP 409**，`saveFact` 永远返回 false。补一行 `...(init.headers || {})` 后正常。**这份文件不入库，换机器复制时别丢这个修复。**
+  - 「你还记得我最喜欢什么吗？」里的「什么吗」曾被记成喜好；加疑问句守卫。
+  - 「我叫什么名字呀？」被 `safety.js` 的 `/我(叫|的名字是)/` 误判成自报姓名，回了「这些秘密要藏好」；改成必须跟一个名字片段并排除疑问词（`我叫朵朵` 仍会拦）。
+- **验收**（headless Edge + CDP，`.tmp/probe-memory-ui.mjs`）：
+  - 控制台 0 报错、`window.QiqiMemory` 存在；`saveFact({factKey:'test.acc'})` → `true`；刷新后 `promptLines()` 能看到；断网时 `saveFact` → `false` 且页面无报错，恢复后队列清空、数据落库。
+  - 真实对话：说「我最喜欢恐龙和草莓啦」→ 再问「你还记得我最喜欢什么吗？」→「记得呀。你喜欢恐龙。你还喜欢草莓。」
+- **注意**：`public/qiqi-memory.js` 里带着 publishable key 和设备令牌，已在 `.gitignore`，**不进仓库**；换机器要单独拷这个文件。
+- 单测 106 条全绿；新增 `memory_rules`(11) / `memory_bridge`(3) / `prompts_memory`(6)，`smoke` 补了名字问句的三条断言。
+
 ---
 
 ## 3. 文件地图
@@ -214,6 +239,9 @@
 | `mic-status.js` | 麦克风四态判定 `quiet/hearing/recognizing/lost`（纯函数） |
 | `voice-errors.js` | 语音报错分类：技术问题只给孩子一句友好话术（纯函数） |
 | `avatar-state.js` | 角色状态优先级 + 口型门限（纯函数） |
+| `memory-rules.js` | 从孩子原话抽事实/事件：切短语、疑问句与第三人称守卫、PII 过滤、喜好合并（纯函数） |
+| `memory-bridge.js` | 记忆适配层：拍平 `promptLines()`、每轮上传 `memory`、`done` 后写回；模块缺失时全部 no-op |
+| `qiqi-memory.js` | Supabase 直连模块（publishable key + 设备令牌在里面，**已 gitignore**，不随仓库走） |
 | `index.html` / `styles.css` / `theme-init.js` | 结构 / 样式 / 首屏主题防闪 |
 
 ### 3.3 其它目录
@@ -226,7 +254,7 @@
 - `vendor/ws`：WebSocket 库；`vendor/meting`：`@eldment/meting-agent@2026.11.22` 独立安装（pnpm）。
 - `data/logs/app.log`：JSON 行日志；`data/media/`：生成图片与视频。
 - `docs/`：预览图、`avatar-preview.html`、本交接单。
-- `tests/`：7 个单元测试 + 若干需要服务的探针。
+- `tests/`：15 个单元测试 + 若干需要服务的探针（`.tmp/` 里是 CDP 探针）。
 
 ---
 
@@ -289,6 +317,9 @@
 | `tests/prompts_doc.test.mjs` | 6 | `PROMPTS.md` 与 `server/prompts.js` 逐字一致、段落顺序、快路径不带工具清单/示例、工具五段式与多轮示例存在 |
 | `tests/voice_errors.test.mjs` | 5 | 语音报错分类：技术类只给孩子一句友好话术，麦克风问题才走引导 |
 | `tests/music_intent.test.mjs` | 6 | 点歌意图、问句排除、脏 query 清洗 |
+| `tests/memory_rules.test.mjs` | 11 | 喜好/害怕/名字/年龄抽取、否定优先、疑问句与第三人称守卫、PII 过滤、合并与上限、事实写入计划 |
+| `tests/memory_bridge.test.mjs` | 3 | `promptLines()` 拍平：去小标题、去前缀、去重、限 16 行、坏输入 |
+| `tests/prompts_memory.test.mjs` | 6 | 记忆块位置与内容、空记忆逐字不变、注入行丢弃、12 行/120 字上限、快路径也带记忆 |
 
 命令（用自带 node，直接跑文件）：
 
@@ -306,6 +337,9 @@ $n = "$env:USERPROFILE\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\b
 & $n tests\mic_status.test.mjs
 & $n tests\prompts_doc.test.mjs
 & $n tests\voice_errors.test.mjs
+& $n tests\memory_rules.test.mjs
+& $n tests\memory_bridge.test.mjs
+& $n tests\prompts_memory.test.mjs
 ```
 
 车机 HMI 审计（需要服务在跑 + 一个开了远程调试的浏览器，见脚本头部注释）：
@@ -391,10 +425,19 @@ cd D:\deepseek-harness\default-workspace\qiqi
 
 ### E. 工程
 
-13. **不是 git 仓库**：没有版本回退，改前自己备份。
+13. **git 仓库已有私有远端**，但回退仍以 `.tmp\bak-*` 为准；提交前先跑全量测试。
 14. **不要删** `.tmp/qiqi-ref.jpg`、`.tmp/qiqi-src/`、`.tmp/qiqi-assets/`（角色/场景原图与抠图）。`.tmp/cloudflared.exe`、`.tmp/edge-*` 浏览器 profile 可以删。
 15. **`docs/` 里部分旧图是历史**：`qiqi-animation-preview.gif`、`scene-*-preview.jpg`、`ui-*-preview.jpg` 是第 1 步概念预览；`preview.png` / `preview-day.png` / `preview-night.png` / `preview-drawer.png` 的字幕样式早于「跟读当前句」，可重拍。
 16. **45 分钟休息**：刷新页面会重置计时（MVP 限制）。
+
+### F. 记忆
+
+17. **`public/qiqi-memory.js` 不在仓库里**：文件里带 Supabase publishable key 和 `x-qiqi-token` 设备令牌，按交接说明已 gitignore。新机器/重装后必须单独拷贝；缺了模块页面仍能正常对话，家长面板显示「未启用」。
+18. **数据库授权靠前端 key**：能打开本机 5288 页面的人都能读到这串 key 和令牌，也就等于能读写这两张表。只适合本机演示；上公网前必须换方案（服务端持 service_role，或改成登录态 + 按用户分 RLS）。
+19. **名字记忆与「秘密藏好」有冲突**：`safety.js` 仍会对「我叫X」回「这些秘密要藏好」，但记忆层允许 `child.name`（交接说明要求）。目前只从「叫我X / 我的名字是X」取，不碰「我叫X」；若产品上决定不记名字，删掉 `memory-rules.js` 里那段 name 规则即可。
+20. **没有家长查看/删除记忆的界面**：面板只显示状态（在线/离线/条数）；删数据要去 Supabase 控制台。
+21. **行车路线还没接**：`moments` 只存聊天里提到的事件，真实定位/路线仍是占位（`simulated:true`）。
+22. **网络抖动是常态**：这台机器到 Supabase 会间歇超时。模块已做超时 + 快照 + 补交队列，**不要**为此加重试或改架构。
 
 ---
 
@@ -413,6 +456,8 @@ cd D:\deepseek-harness\default-workspace\qiqi
 6. **kiosk 打包**：全屏启动、自动解锁音频、开机自启。
 7. ~~**回答区加强**：多图相册、点击放大、生成中占位~~ —— 2026-12-05 已完成（见 2.8）。后续可做：跨轮相册（现在只保留本轮）、视频也进相册、大图里支持左右滑动。
 8. **TTS 再压**：首句目标 <2 秒（可考虑预合成首句、并行合成）。
+8.1 **记忆的家长侧**：查看/逐条删除/一键清空；现在只能去 Supabase 控制台。
+8.2 **真实行车路线**：把 `moments` 和定位接起来，按星期/时段给出「现在在路上」的上下文（当前只有占位）。
 
 ### P2
 
@@ -448,6 +493,7 @@ cd D:\deepseek-harness\default-workspace\qiqi
 3. 从第 8 节挑一项任务；**先给计划，再动手**，做完一步停下来等「同意」。
 4. 改前备份到 `.tmp\bak-<时间戳>\`；改完跑第 5 节全部测试。
 5. 涉及 `server/*` 的改动要重启服务；只改 `public/*` 刷新页面即可。
+6. 确认 `public/qiqi-memory.js` 在位（它被 gitignore，不会随仓库来）；不在的话记忆显示「未启用」，其余功能正常。
 
 ---
 
@@ -472,6 +518,7 @@ cd D:\deepseek-harness\default-workspace\qiqi
 - **2026-12-05**：回答区加强（多图相册 / 点开看大图 / 生成中占位），`image_pending` 事件；测试从 48 条增到 54 条。
 - **2026-12-05**：唤醒后真的说「我在呀」（原来只有提示音 + 字幕），新增 `wake-ack.js` 与回声防护；测试从 54 条增到 60 条。
 - **2026-12-07**：提示词 v3——工具描述改五段式、新增 5 组多轮示例、补「先定谜底 + 先做对照」两条规矩；`PROMPTS.md` 升到 v3；测试 85→86 条。
+- **2026-12-07**：记忆功能上线——Supabase `memories`/`moments` + 浏览器直连 `qiqi-memory.js`；记忆块注入 system prompt；每轮结束自动抽取并写回；断网走快照 + 补交队列。修了模块 `Prefer` 头被覆盖导致的 409、疑问句误记、名字问句被 PII 误拦；测试 86→106 条。
 - **2026-12-06**：修语音报错泄漏——`AsrStream` 不再重复报错，所有技术类语音报错只给孩子一句「奇奇刚才没听清」，新增 `voice-errors.js`；测试从 77 条增到 85 条。
 - **2026-12-06**：`PROMPTS.md` 重写为 v2（从 `prompts.js` 逐字生成，补上猜谜规矩/点歌硬提示/工具超时新值），新增 `tests/prompts_doc.test.mjs` 防漂移；测试从 72 条增到 77 条。
 - **2026-12-05**：界面批——家长门禁（3 秒长按 + 进度条 + 60 秒自动关）、静音可撤销、麦克风四态、断网条幅、车机 HMI 尺寸（主控件 ≥56、相册缩略图条、状态栏 84）、家长面板三列重排；测试从 60 条增到 72 条。功能链路未改动。

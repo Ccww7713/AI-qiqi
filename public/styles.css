@@ -1009,3 +1009,26 @@ body[data-voice="thinking"] .voice-state::after { content: " · · ·"; animatio
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
 }
+
+/* 家长面板里的记忆状态：一个点 + 一句话，不打扰孩子 */
+.memory-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  vertical-align: middle;
+}
+.memory-status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.memory-status[data-state='online'] { color: #12805c; background: rgba(18, 128, 92, 0.12); }
+.memory-status[data-state='offline'] { color: #b26a00; background: rgba(178, 106, 0, 0.14); }
+.memory-status[data-state='off'] { color: #7b7b7b; background: rgba(120, 120, 120, 0.14); }
