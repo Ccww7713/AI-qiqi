@@ -1029,6 +1029,5 @@ body[data-voice="thinking"] .voice-state::after { content: " · · ·"; animatio
   border-radius: 50%;
   background: currentColor;
 }
-.memory-status[data-state='online'] { color: #12805c; background: rgba(18, 128, 92, 0.12); }
-.memory-status[data-state='offline'] { color: #b26a00; background: rgba(178, 106, 0, 0.14); }
-.memory-status[data-state='off'] { color: #7b7b7b; background: rgba(120, 120, 120, 0.14); }
+.memory-status[data-state='ok'] { color: #12805c; background: rgba(18, 128, 92, 0.12); }
+.memory-status[data-state='error'] { color: #b26a00; background: rgba(178, 106, 0, 0.14); }

@@ -13,6 +13,7 @@ import { attachAsr, asrStatus } from './asr.js'
 import { ensureDirs, resolveMedia, cleanupMedia } from './media.js'
 import { metingAvailable } from './meting.js'
 import { handleMusicStream } from './music-stream.js'
+import { memoryStore } from './memory-store.js'
 
 const require = createRequire(import.meta.url)
 const { WebSocketServer } = require('./../vendor/ws')
@@ -41,7 +42,7 @@ const MIME = {
 function setSecurity(res) {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'no-referrer')
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss: https://oxhkqxrikwwxklaktpts.supabase.co; font-src 'self';")
+  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws: wss:; font-src 'self';")
 }
 
 function json(res, status, value) {
@@ -90,6 +91,35 @@ function capabilities() {
   }
 }
 
+async function handleMemory(req, res, url) {
+  try {
+    if (req.method === 'GET') {
+      const data = memoryStore.list()
+      return json(res, 200, { facts: data.facts, moments: data.moments, count: data.facts.length + data.moments.length })
+    }
+    if (req.method === 'POST') {
+      const body = JSON.parse((await readBody(req, 8_000)).toString('utf8') || '{}')
+      if (body.kind === 'moment') {
+        const ok = memoryStore.saveMoment(body.content)
+        return json(res, ok ? 200 : 400, { ok })
+      }
+      const ok = memoryStore.saveFact({ factKey: body.factKey, content: body.content, importance: body.importance })
+      return json(res, ok ? 200 : 400, { ok })
+    }
+    if (req.method === 'DELETE') {
+      if (url.searchParams.get('all') === '1') {
+        memoryStore.clear()
+        return json(res, 200, { ok: true })
+      }
+      return json(res, 200, { ok: memoryStore.forget(url.searchParams.get('factKey')) })
+    }
+    return json(res, 405, { error: 'method_not_allowed' })
+  } catch (error) {
+    logError('memory_route_failed', error)
+    return json(res, 500, { error: 'memory_failed' })
+  }
+}
+
 async function handleTts(req, res) {
   try {
     const body = JSON.parse((await readBody(req, 20_000)).toString('utf8') || '{}')
@@ -123,6 +153,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, ...publicConfig(), model: config.textModel, capabilities: capabilities() })
     }
     if (url.pathname === '/api/tts' && req.method === 'POST') return handleTts(req, res)
+    if (url.pathname === '/api/memory') return handleMemory(req, res, url)
     if (url.pathname === '/api/music/stream') return handleMusicStream(req, res, url)
     if (url.pathname === '/' || url.pathname === '/index.html') {
       return serveFile(req, res, join(PUBLIC_DIR, 'index.html'))
@@ -224,7 +255,8 @@ wss.on('connection', (ws) => {
     if (message.type === 'user_text') {
       const text = String(message.text || '').trim().slice(0, 300)
       if (!text) return
-      const memory = Array.isArray(message.memory) ? message.memory : []
+      // 记忆由服务端从 data/local_db.json 读，浏览器不再上传
+      const memory = memoryStore.promptLines()
       session.abort?.abort(new Error('新的一轮'))
       const seq = ++turnSeq
       const controller = new AbortController()

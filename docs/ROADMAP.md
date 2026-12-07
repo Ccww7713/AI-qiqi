@@ -156,7 +156,7 @@
    - 章节结构：回顾 1 句 → 事件 → 小冲突 → 解决 → 钩子 + 一个选择
    - 每章 2.5–4 分钟（约 350–500 字，40–55 句 TTS）
    - 状态机：start / continue / restart / switch
-2. **存档**：Supabase 新表 `stories`（child_key, story_id, world, title, characters, chapter, summary, updated_at）；断网落 localStorage 快照，恢复补交（复用现有记忆模块的队列）
+2. **存档**：`data/local_db.json` 新增 `stories` 段（story_id, world, title, characters, chapter, summary, updated_at）；走 `server/memory-store.js` 同一套读写
 3. **行程节目单 `server/program.js`**
    - 输入：行程时长（家长设 15/30/60 或导航时长）、时段（上学 / 放学 / 夜间）
    - 编排：故事 2 章 + 歌 2 首 + 谜语 3 个 + 画画 1 次（可选）
@@ -189,7 +189,7 @@
    - 入口：车内家长面板一屏 + 手机 H5（家长 6 位口令）
 3. **记忆管理**：列表 / 逐条删除 / 一键清空 / 关闭记忆 / 导出
 4. **安全直达（孩子 → 家长）**：肚子疼、头晕、想尿尿、害怕、找不到妈妈 → 车内提示条 + 提示音 +（可选）家长推送；**不做自动拨打**（误报风险）
-5. **隐私架构整改**：key 从 `public/qiqi-memory.js` 挪到服务端，前端只拿短期 token；RLS 按 child_key；家长口令保护
+5. **多孩子 / 多设备**：记忆按 `childKey` 分文件或分表，家长口令保护；现在单文件只适合一台车
 6. **防沉迷按设备**：休息计时进 localStorage + 服务端会话，刷新不再清零
 
 **验收**

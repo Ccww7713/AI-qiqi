@@ -24,9 +24,6 @@ secrets.json
 *.p12
 *.pfx
 
-# 记忆模块里带着 Supabase 的 publishable key + 设备令牌，按交接说明不进仓库
-public/qiqi-memory.js
-
 # 系统垃圾
 .DS_Store
 Thumbs.db

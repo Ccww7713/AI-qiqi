@@ -699,18 +699,13 @@ function rememberTurn() {
 
 function updateMemoryHint() {
   if (!els.memoryStatus) return
-  if (!memoryState.available) {
-    els.memoryStatus.dataset.state = 'off'
-    els.memoryStatus.textContent = '未启用'
-    return
-  }
   if (!memoryState.online) {
-    els.memoryStatus.dataset.state = 'offline'
-    els.memoryStatus.textContent = '离线 · 本机快照'
+    els.memoryStatus.dataset.state = 'error'
+    els.memoryStatus.textContent = '读取失败'
     return
   }
-  els.memoryStatus.dataset.state = 'online'
-  els.memoryStatus.textContent = memoryState.lines.length ? '在线 · ' + memoryState.lines.length + ' 条' : '在线 · 还没记住什么'
+  els.memoryStatus.dataset.state = 'ok'
+  els.memoryStatus.textContent = memoryState.count ? '本机 · ' + memoryState.count + ' 条' : '本机 · 还没记住什么'
 }
 
 function sendUserText(text) {
@@ -755,9 +750,7 @@ function sendUserText(text) {
   setAnswerLayout('')
   voice.onTurnStarted()
   state.lastSentText = value
-  const payload = { type: 'user_text', text: value }
-  if (memoryState.lines.length) payload.memory = memoryState.lines
-  wsSend(payload)
+  wsSend({ type: 'user_text', text: value })
   if (!els.drawer.hidden) renderDrawer()
 }
 
