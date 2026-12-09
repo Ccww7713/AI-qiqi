@@ -57,6 +57,8 @@ export function cleanForSpeech(text) {
 
 export function ensureFastMarker(text) {
   const cleaned = String(text ?? '').replace(/（快速响应）/g, '').trim()
+  // 没有正文就不要再单独甩一个「（快速响应）」给孩子
+  if (!cleaned) return ''
   return cleaned + '（快速响应）'
 }
 

@@ -1068,3 +1068,69 @@ body[data-story-choices='1'] .voice-state { opacity: 0; }
 body[data-story-choices='1'] .stage-inner { padding-bottom: 13vh; }
 /* 故事这一轮字多，正文要放得下问题 */
 body[data-story-choices='1'] .final-answer { max-height: min(7.6em, 38vh); }
+
+/* ---- 底部常驻输入框：随时能打字，不用切到家长面板 ---- */
+.type-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(620px, 40vw);
+  padding: 6px 6px 6px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card-solid) 84%, transparent);
+  box-shadow: 0 12px 30px rgba(20, 50, 40, 0.18);
+  backdrop-filter: blur(14px);
+}
+.type-input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 12px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  outline: none;
+}
+.type-input::placeholder { color: var(--text-soft); opacity: 0.75; }
+.type-send {
+  flex: none;
+  min-width: 92px;
+  height: 56px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--card-solid);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.type-send:active { transform: translateY(1px); }
+/* 给输入框让位：提示、吐司、故事按钮都往上挪 */
+.voice-state { margin-bottom: 64px; }
+.toast { bottom: 96px; }
+.story-choices { bottom: 88px; }
+body[data-story-choices='1'] .stage-inner { padding-bottom: 21vh; }
+/* 出选项时图片别再撑出格子压住字幕 */
+body[data-story-choices='1'] .gallery-slide img { max-height: 34vh; }
+body[data-story-choices='1'] .gallery-slide video { max-height: 32vh; }
+/* 图在右侧时缩略图条会溢到正文上，收起来；左右箭头仍可切换 */
+body[data-answer="visual"] .gallery-thumbs { display: none; }
+/* 图片按格子高度收住，别往下压住字幕 */
+body[data-answer="visual"] .stage-media { height: 100%; min-height: 0; }
+body[data-answer="visual"] .media-gallery { height: 100%; min-height: 0; }
+body[data-answer="visual"] .gallery-track { height: 100%; min-height: 0; }
+body[data-answer="visual"] .gallery-slide { height: 100%; min-height: 0; justify-content: center; }
+body[data-answer="visual"] .gallery-slide img { max-height: calc(100% - 24px); }
+body[data-answer="visual"] .gallery-slide video { max-height: calc(100% - 24px); }
+@media (max-width: 1280px) {
+  .type-bar { width: min(560px, 42vw); }
+}

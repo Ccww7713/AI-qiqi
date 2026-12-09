@@ -129,6 +129,9 @@ const els = {
   parentSheet: $('#parent-sheet'),
   memoryStatus: $('#memory-status'),
   storyChoices: $('#story-choices'),
+  typeBar: $('#type-bar'),
+  typeInput: $('#type-input'),
+  typeSend: $('#type-send'),
   parentClose: $('#parent-close'),
   parentSave: $('#parent-save'),
   ageSelect: $('#age-select'),
@@ -639,7 +642,8 @@ function renderCaption(text) {
 
 function renderFinalAnswer(text) {
   if (!els.finalAnswer) return
-  const value = String(text || '').replace(/\n{2,}/g, '\n').trim()
+  // 快路径的内部标记只给日志用，永远不上屏
+  const value = String(text || '').replace(/（快速响应）/g, '').replace(/\n{2,}/g, '\n').trim()
   if (!value) {
     state.captionActive = false
     els.finalAnswer.dataset.mode = 'full'
@@ -1870,6 +1874,19 @@ function bindEvents() {
     if (!text) return
     els.manualInput.value = ''
     sendUserText(text)
+  })
+  els.typeBar.addEventListener('submit', (event) => {
+    event.preventDefault()
+    const text = els.typeInput.value.trim()
+    if (!text) return
+    els.typeInput.value = ''
+    sendUserText(text)
+  })
+  els.typeInput.addEventListener('keydown', (event) => {
+    // 中文输入法用回车确认候选词，这时别当成发送
+    if (event.key !== 'Enter' || event.isComposing) return
+    event.preventDefault()
+    els.typeBar.requestSubmit()
   })
   els.manualInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {

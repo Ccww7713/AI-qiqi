@@ -8,29 +8,8 @@ import { addMessage, rateLimit, checkRest } from './sessions.js'
 import { executeTool, compactResult, illustrate } from './tools.js'
 import { storyPromptHint, planStoryTurn } from './story.js'
 
-const REPEAT_RE = /^(再|重新)(讲|说)(一遍|一次)|再说一遍|再讲一遍|重复一下|再说一次/
-const GREETING_RE = /^(你好|嗨|哈喽|嗨喽|早上好|中午好|下午好|晚上好|奇奇你好|你好呀)/
-const THANKS_RE = /谢谢|谢谢你|感谢/
-const BYE_RE = /再见|拜拜|晚安|下次见/
-const EMOTION_RE = /我害怕|我累了|我好累|我难过|我不开心|我开心|我生气了|我孤单|我想哭/
-const NO_TOOL_RE = /不要(画|画画|图片|唱歌|音乐)|别(画|唱|放歌)|不想听歌|不想看图片/
-const TOOL_RE = /画|长什么样|长啥样|给我看|动画|视频|会动的|唱歌|唱首|放首歌|音乐|今天|现在|最新|新闻|天气|气温|比赛|车|屏幕|摄像头|定位/
-
-function toolIntent(text) {
-  return TOOL_RE.test(String(text || ''))
-}
-
-export function classifyFast(text) {
-  const value = String(text || '').trim()
-  if (!value) return false
-  if (REPEAT_RE.test(value)) return true
-  if (NO_TOOL_RE.test(value)) return true
-  if (GREETING_RE.test(value) && !toolIntent(value.replace(GREETING_RE, ''))) return true
-  if (THANKS_RE.test(value) && !toolIntent(value.replace(THANKS_RE, ''))) return true
-  if (BYE_RE.test(value) && !toolIntent(value.replace(BYE_RE, ''))) return true
-  if (EMOTION_RE.test(value) && !toolIntent(value.replace(EMOTION_RE, ''))) return true
-  return false
-}
+import { classifyFast, stripWakePhrase, REPEAT_RE } from './fast-path.js'
+export { classifyFast }
 
 function cannedFast(text) {
   if (REPEAT_RE.test(text)) return '好呀，奇奇再说一遍。'
@@ -112,7 +91,8 @@ async function runFast(session, text, sendFn, signal, memory = []) {
     full = cannedFast(text)
   }
   if (!full.trim()) full = cannedFast(text)
-  const filtered = ensureFastMarker(filterOutput(full, { fastPath: true }))
+  const cleaned = filterOutput(full) || filterOutput(cannedFast(text))
+  const filtered = ensureFastMarker(cleaned)
   send(sendFn, { type: 'assistant_done', text: filtered, fastPath: true })
   speakSentences(sendFn, filtered)
   updateLast(session, text, filtered)
@@ -283,8 +263,20 @@ async function runReact(session, text, sendFn, signal, memory = []) {
 }
 
 export async function runTurn(session, rawText, sendFn, signal, memory = []) {
-  const text = String(rawText || '').trim().slice(0, 300)
+  let text = String(rawText || '').trim().slice(0, 300)
   if (!text) return
+  // 唤醒词漏进指令时：只剩唤醒词就应一声，别当成问候回答；带内容就只处理后半句。
+  const withoutWake = stripWakePhrase(text)
+  if (withoutWake !== text) {
+    if (!withoutWake) {
+      send(sendFn, { type: 'user_ack', displayText: text })
+      assistantMessage(sendFn, '嗯，我在。')
+      updateLast(session, text, '嗯，我在。')
+      send(sendFn, { type: 'done' })
+      return
+    }
+    text = withoutWake
+  }
   session.turnCount += 1
   session.currentText = text
   const rest = checkRest(session)

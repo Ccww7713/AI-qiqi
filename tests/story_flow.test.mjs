@@ -116,6 +116,14 @@ test('代称不合格会重问', () => {
   assert.equal(ctx.store.awaitingName(), true)
 })
 
+test('故事正文的问题带选项名，不出现 undefined', () => {
+  const ctx = fresh()
+  const r = say(ctx, '讲个故事')
+  assert.ok(r.say.includes('左边的小花路'))
+  assert.ok(r.say.includes('右边的小石头路'))
+  assert.ok(!r.say.includes('undefined'))
+})
+
 test('孩子说“不知道”：直接帮他选，故事继续', () => {
   const ctx = fresh()
   say(ctx, '讲个故事')

@@ -87,7 +87,8 @@ function nextPosition(series, chapter, beat) {
   return { chapter, beat, done: true }
 }
 
-const askTail = (ask) => (ask ? ' ' + ask.q + '是' + ask.options[0].label + '，还是' + ask.options[1].label + '？' : '')
+const labelOf = (option) => (typeof option === 'string' ? option : (option && option.label) || '')
+const askTail = (ask) => (ask ? ' ' + ask.q + '是' + labelOf(ask.options[0]) + '，还是' + labelOf(ask.options[1]) + '？' : '')
 
 function buildResult(series, chapter, beat, text, extra = {}) {
   const ch = series.chapters[chapter]
