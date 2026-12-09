@@ -217,6 +217,36 @@ test('确定性故事轮：只接管故事，不抢别的', () => {
   assert.notEqual(menu, null)
 })
 
+test('没在讲故事时说“不想听故事了”也能好好回一句', () => {
+  const ctx = fresh()
+  const r = say(ctx, '不想听故事了')
+  assert.equal(r.exitStory, true)
+  assert.ok(r.text.includes('不讲故事'))
+})
+
+test('说“不想听故事了”能退出故事，不再追问', () => {
+  const ctx = fresh()
+  startStory(ctx)
+  const r = say(ctx, '不想听故事了')
+  assert.equal(r.exitStory, true)
+  assert.ok(r.text.includes('不讲故事'))
+  assert.equal(ctx.store.pending(), null)
+})
+
+test('故事等选择时聊别的，不会被故事吞掉', () => {
+  const ctx = fresh()
+  say(ctx, '讲个故事')
+  const pick = planStoryTurn('我们玩个游戏吧', ctx)
+  assert.equal(pick, null)
+  assert.equal(ctx.store.pending(), null)
+
+  const ctx2 = fresh()
+  startStory(ctx2)
+  const ask = planStoryTurn('我们玩个游戏吧', ctx2)
+  assert.equal(ask, null)
+  assert.equal(ctx2.store.pending(), null)
+})
+
 test('工具函数：选选项、判定动作、清洗代称', () => {
   const ask = { q: '走哪条？', options: [{ label: '左边', keywords: ['花'] }, { label: '右边', keywords: ['石头'] }] }
   assert.equal(matchChoice('走左边吧', ask), '左边')

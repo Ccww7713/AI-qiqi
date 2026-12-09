@@ -9,7 +9,14 @@ import { classifyIntent } from './intent.js'
 const NEW_STORY = /换(个|一个)?故事|新(的)?故事|另一个故事|再讲一个|重新讲|换一个/
 const PERSONAL = /我和奇奇|我的故事|关于我|讲我的|我自己的故事/
 const WANT_STORY = /讲(个|一个)?故事|讲故事|想听故事|听个故事|来个故事/
+// “不想听故事了”里也含“想听故事”，必须先识别否定，否则退出不了。
+// 明确带“故事”的：任何时候都按退出故事处理
+const STOP_STORY = /不(想|要)?听(这个|那个)?故事|不想听故事|不听故事|别(讲|说)故事|不要讲(故事)?|不讲了|停(一下|下)?故事|停止讲故事|不想说故事/
+// 含糊的（不听了/别说了）：只有故事正在进行时才算退出故事，别抢音乐的停。
+const STOP_SOFT = /不想听了|不听了|别说了/
 const CONTINUE = /继续|接着|后来|然后|下面呢|再往下|还讲|讲(个|一个)?故事/
+// 这几类话一出现，说明孩子想聊别的，故事状态要先让开。
+const GAME = /游戏|捉迷藏|积木|拼图|玩(一)?会|玩个/
 // 孩子不会 / 不想选：直接帮他选，别让一个 3 岁的小孩卡在选择题上。
 const UNSURE = /不知道|不晓得|不清楚|随便|都行|都可以|你选|你帮|猜不到|想不到|没想好|不懂|不会|告诉我|你说吧|什么呀|忘啦/
 const YES = /^(好|好呀|要|想|可以|行|听|嗯|当然)/
@@ -30,13 +37,23 @@ export function matchChoice(text, ask) {
   return null
 }
 
+function otherIntent(text) {
+  const kind = classifyIntent(text).kind
+  if (['song', 'draw', 'riddle', 'question', 'sleep', 'fear', 'safety', 'stop'].includes(kind)) return true
+  return GAME.test(text)
+}
+
 export function decideStoryAction(text, state = {}) {
   const said = String(text || '').trim()
   const pending = state.pending || null
 
+  if (STOP_STORY.test(said)) return { type: 'stop-story' }
+  if ((pending || state.current) && STOP_SOFT.test(said)) return { type: 'stop-story' }
+
   if (pending && pending.kind === 'resume') {
     const option = matchChoice(said, pending.ask)
     if (option) return { type: 'resume-answer', option }
+    if (otherIntent(said)) return { type: 'leave-story' }
     if (CONTINUE.test(said)) return { type: 'resume' }
     if (NEW_STORY.test(said)) return { type: 'pick-ask' }
     if (PERSONAL.test(said)) return { type: 'personal' }
@@ -46,6 +63,7 @@ export function decideStoryAction(text, state = {}) {
   if (pending && pending.kind === 'pick') {
     const option = matchChoice(said, pending.ask)
     if (option) return { type: 'pick', option }
+    if (otherIntent(said)) return { type: 'leave-story' }
     if (NEW_STORY.test(said)) return { type: 'pick-more' }
     if (PERSONAL.test(said)) return { type: 'personal' }
     return { type: 'pick-more' }
@@ -62,6 +80,8 @@ export function decideStoryAction(text, state = {}) {
     const option = matchChoice(said, pending.ask)
     if (option) return { type: 'answer', option }
     if (UNSURE.test(said)) return { type: 'auto', option: pending.ask.options[0].label }
+    // 孩子在说别的事（唱歌/画画/提问/玩游戏）→ 故事先让开，别硬追问
+    if (otherIntent(said)) return { type: 'leave-story' }
     // 中途又说“讲个故事”：别默默跳过问题，先问要不要继续/换新的
     if (WANT_STORY.test(said) && !/接着|继续|后来|然后/.test(said)) return { type: 'ask' }
     if (CONTINUE.test(said)) return { type: 'skip' }
@@ -73,9 +93,12 @@ export function decideStoryAction(text, state = {}) {
   }
 
   if (PERSONAL.test(said)) return { type: 'personal' }
-  if (WANT_STORY.test(said)) return { type: 'ask' }
+  if (WANT_STORY.test(said) && !STOP_STORY.test(said)) return { type: 'ask' }
   if (NEW_STORY.test(said)) return { type: 'restart' }
-  if (state.current) return { type: 'continue' }
+  if (state.current) {
+    if (otherIntent(said)) return { type: 'start' }
+    return { type: 'continue' }
+  }
   return { type: 'start' }
 }
 
@@ -324,6 +347,13 @@ export function planStoryTurn(text = '', { store = storyStore, memory = memorySt
   const action = decideStoryAction(said, state)
   const storyish = /讲故事|讲个故事|讲一个|接着讲|继续讲|继续上次|接着上次|上次讲到|后来呢|然后呢|换个故事|再讲一个|我和奇奇|我的故事/.test(said)
 
+  // 孩子想聊别的：清掉待答，把这轮交回正常对话
+  if (action.type === 'leave-story') {
+    tellStory({ text: said, store, memory })
+    return null
+  }
+  if (action.type === 'stop-story') return tellStory({ text: said, store, memory })
+
   const deterministic = ['answer', 'skip', 'auto', 'offer-answer', 'offer-accept', 'offer-decline', 'resume-answer', 'resume', 'pick', 'pick-more', 'ask', 'pick-ask']
   if (deterministic.includes(action.type)) return tellStory({ text: said, store, memory })
   if (action.type === 'reask') {
@@ -365,6 +395,20 @@ export function tellStory({ text = '', store = storyStore, memory = memoryStore 
 
   const action = decideStoryAction(said, state)
   const current = state.current ? SERIES_BY_ID[state.current] : null
+
+  if (action.type === 'stop-story') {
+    store.clearPending()
+    return {
+      ok: true,
+      exitStory: true,
+      text: '好呀，那我们不讲故事了。想玩点什么？',
+      say: '好呀，那我们不讲故事了。想玩点什么？',
+    }
+  }
+  if (action.type === 'leave-story') {
+    store.clearPending()
+    return { ok: true, leave: true, message: '孩子想聊别的，故事先停在这里' }
+  }
 
   // 提议还挂着，但孩子说别的：撤掉提议，按正常流程走。
   if (state.pending?.kind === 'offer' && !action.type.startsWith('offer-')) {
