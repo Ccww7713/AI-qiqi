@@ -1,0 +1,340 @@
+// 故事状态机：决定"这一轮讲哪一段"，读写都在 story-store。
+// 内容全部来自 story-scripts.js；模型只负责把 text 讲出来，不负责编。
+import { FIXED_SERIES, SERIES_BY_ID } from './story-scripts.js'
+import { storyStore } from './story-store.js'
+import { memoryStore } from './memory-store.js'
+import { isSensitive } from '../public/memory-rules.js'
+import { classifyIntent } from './intent.js'
+
+const NEW_STORY = /换(个|一个)?故事|新(的)?故事|另一个故事|再讲一个|重新讲|换一个/
+const PERSONAL = /我和奇奇|我的故事|关于我|讲我的|我自己的故事/
+const CONTINUE = /继续|接着|后来|然后|下面呢|再往下|还讲|讲(个|一个)?故事/
+// 孩子不会 / 不想选：直接帮他选，别让一个 3 岁的小孩卡在选择题上。
+const UNSURE = /不知道|不晓得|不清楚|随便|都行|都可以|你选|你帮|猜不到|想不到|没想好|不懂|不会|告诉我|你说吧|什么呀|忘啦/
+const YES = /^(好|好呀|要|想|可以|行|听|嗯|当然)/
+const NO = /不要|不想|不听了|换一个|换别的|算了|不要了|不听/
+
+const stripPunctuation = (text) => String(text || '').replace(/[\s，。！？、,.!?~～"“”'‘’]/g, '')
+
+export function matchChoice(text, ask) {
+  const said = stripPunctuation(text)
+  if (!said || !ask || !Array.isArray(ask.options)) return null
+  for (const option of ask.options) {
+    const words = [option.label, ...(option.keywords || [])].map(stripPunctuation).filter(Boolean)
+    for (const word of words) {
+      if (said === word) return option.label
+      if (said.length >= 2 && word.length >= 2 && (said.includes(word) || word.includes(said))) return option.label
+    }
+  }
+  return null
+}
+
+export function decideStoryAction(text, state = {}) {
+  const said = String(text || '').trim()
+  const pending = state.pending || null
+
+  if (pending && pending.kind === 'offer') {
+    const option = matchChoice(said, pending.ask)
+    if (option) return { type: 'offer-answer', option }
+    if (NO.test(said)) return { type: 'offer-decline' }
+    if (YES.test(said)) return { type: 'offer-accept' }
+  }
+
+  if (pending && pending.kind !== 'offer') {
+    const option = matchChoice(said, pending.ask)
+    if (option) return { type: 'answer', option }
+    if (UNSURE.test(said)) return { type: 'auto', option: pending.ask.options[0].label }
+    if (CONTINUE.test(said)) return { type: 'skip' }
+    if (NEW_STORY.test(said)) return { type: 'restart' }
+    if (PERSONAL.test(said)) return { type: 'personal' }
+    // 答了一个不在选项里的词：第一次给台阶，第二次直接帮他选，别反复问。
+    if ((pending.attempts || 0) >= 1) return { type: 'auto', option: pending.ask.options[0].label }
+    return { type: 'reask' }
+  }
+
+  if (NEW_STORY.test(said)) return { type: 'restart' }
+  if (PERSONAL.test(said)) return { type: 'personal' }
+  if (state.current) return { type: 'continue' }
+  return { type: 'start' }
+}
+
+export function cleanName(text) {
+  const name = String(text || '')
+    .replace(/^(我叫|我的名字是|名字叫|就叫|叫)/, '')
+    .replace(/[\s，。！？、,.!?~～"“”'‘’0-9]/g, '')
+    .trim()
+  if (!name || name.length > 8) return ''
+  if (!/^[\u4e00-\u9fa5A-Za-z]+$/.test(name)) return ''
+  if (isSensitive(name)) return ''
+  return name
+}
+
+function nameFromMemory(memory) {
+  try {
+    const fact = memory.list().facts.find((row) => row.factKey === 'child.nickname')
+    const match = fact && String(fact.content || '').match(/叫作(.+)$/)
+    return match ? cleanName(match[1]) : ''
+  } catch {
+    return ''
+  }
+}
+
+function nextPosition(series, chapter, beat) {
+  const beats = series.chapters[chapter].beats.length
+  if (beat + 1 < beats) return { chapter, beat: beat + 1, done: false }
+  const nextChapter = chapter + 1
+  if (nextChapter < series.chapters.length) return { chapter: nextChapter, beat: 0, done: false }
+  return { chapter, beat, done: true }
+}
+
+const askTail = (ask) => (ask ? ' ' + ask.q + '是' + ask.options[0].label + '，还是' + ask.options[1].label + '？' : '')
+
+function buildResult(series, chapter, beat, text, extra = {}) {
+  const ch = series.chapters[chapter]
+  const item = ch.beats[beat]
+  const ask = item.ask ? { q: item.ask.q, options: item.ask.options.map((option) => option.label) } : null
+  return {
+    ok: true,
+    series: series.title,
+    seriesId: series.id,
+    chapter: chapter + 1,
+    chapterCount: series.chapters.length,
+    chapterTitle: ch.title.replace(/\{name\}/g, extra.name || ''),
+    beat: beat + 1,
+    beatCount: ch.beats.length,
+    progress: '第' + (chapter + 1) + '章 · 第' + (beat + 1) + '段',
+    text,
+    say: text + askTail(ask),
+    ask,
+    image: series.cover,
+    scene: item.scene,
+    chapterStart: beat === 0,
+    finished: false,
+  }
+}
+
+function deliver(store, series, chapter, beat, { prefix = '', choice = '', choiceBeat = 0 } = {}) {
+  const ch = series.chapters[chapter]
+  if (!ch || !ch.beats[beat]) return { ok: false, message: '这一段故事不存在' }
+  const item = ch.beats[beat]
+  const name = store.personalName() || '小朋友'
+  const text = (prefix || '') + String(item.text).replace(/\{name\}/g, name)
+  const next = nextPosition(series, chapter, beat)
+
+  const previous = store.progress(series.id)
+  const choices = Array.isArray(previous.choices) ? previous.choices.slice() : []
+  if (choice) choices.push({ chapter, beat: choiceBeat, option: choice })
+  store.setProgress(series.id, { chapter: next.chapter, beat: next.beat, done: next.done, choices })
+  if (item.ask) {
+    store.setPending({ series: series.id, chapter, beat, ask: item.ask, at: Date.now(), attempts: 0 })
+  } else {
+    store.clearPending()
+  }
+
+  return buildResult(series, chapter, beat, text, { name })
+}
+
+function start(store, id) {
+  const series = SERIES_BY_ID[id]
+  if (!series) return { ok: false, message: '没有这个故事' }
+  store.setCurrent(id)
+  store.setProgress(id, { chapter: 0, beat: 0, done: false, choices: [] })
+  store.clearPending()
+  return deliver(store, series, 0, 0)
+}
+
+// 主动提议自创故事：系列讲完、或者连着换了两个都不喜欢时。
+function offerPersonal(store, extra = {}) {
+  const ask = {
+    q: '要不要听一个你和我一起的故事？',
+    options: [
+      { label: '好呀', keywords: ['好', '要', '想', '听', '可以', '行'] },
+      { label: '再换一个', keywords: ['换', '别的', '不要', '不'] },
+    ],
+  }
+  store.setPending({ kind: 'offer', ask, at: Date.now() })
+  const head = extra.finished ? '这个故事讲完啦。' : '我们换了两个故事啦。'
+  return {
+    ok: true,
+    offer: true,
+    finished: Boolean(extra.finished),
+    series: extra.series,
+    seriesId: extra.seriesId,
+    image: extra.image,
+    text: head + ask.q,
+    say: head + ask.q + '想听就说好呀，不想听就说再换一个。',
+    ask: { q: ask.q, options: ask.options.map((option) => option.label) },
+  }
+}
+
+function nextSeries(store) {
+  const currentIndex = FIXED_SERIES.findIndex((series) => series.id === store.read().current)
+  return FIXED_SERIES[(currentIndex + 1) % FIXED_SERIES.length]
+}
+
+function restart(store) {
+  const count = store.restarts() + 1
+  store.setRestarts(count)
+  if (count >= 2) return offerPersonal(store, {})
+  return start(store, nextSeries(store).id)
+}
+
+function personal(store, memory) {
+  const name = store.personalName() || nameFromMemory(memory)
+  if (!name) {
+    store.setAwaitingName(true)
+    return {
+      ok: true,
+      needName: true,
+      text: '好呀。先告诉我一个你喜欢的名字，故事里的小朋友就叫这个名字。比如小恐龙。',
+      say: '好呀。先告诉我一个你喜欢的名字，故事里的小朋友就叫这个名字。比如小恐龙。',
+    }
+  }
+  store.setPersonalName(name)
+  return start(store, 'me')
+}
+
+function finishName(text, store, memory) {
+  const name = cleanName(text)
+  if (!name) {
+    return {
+      ok: true,
+      needName: true,
+      text: '这个名字奇奇记不住呀。换一个短短的好不好？比如小恐龙。',
+      say: '这个名字奇奇记不住呀。换一个短短的好不好？比如小恐龙。',
+    }
+  }
+  store.setAwaitingName(false)
+  store.setPersonalName(name)
+  try {
+    memory.saveFact({ factKey: 'child.nickname', content: '孩子想被叫作' + name, importance: 0.9 })
+  } catch {}
+  return start(store, 'me')
+}
+
+// 确定性故事轮：命中就由服务端直接出正文，不让模型即兴发挥。
+// 返回 null 表示"这一轮不是故事"，交回正常对话。
+export function planStoryTurn(text = '', { store = storyStore, memory = memoryStore } = {}) {
+  const state = store.read()
+  const said = String(text || '').trim()
+  if (state.awaitingName) return tellStory({ text: said, store, memory })
+
+  const action = decideStoryAction(said, state)
+  const storyish = /讲故事|讲个故事|讲一个|接着讲|继续讲|后来呢|然后呢|换个故事|再讲一个|我和奇奇|我的故事/.test(said)
+
+  const deterministic = ['answer', 'skip', 'auto', 'offer-answer', 'offer-accept', 'offer-decline']
+  if (deterministic.includes(action.type)) return tellStory({ text: said, store, memory })
+  if (action.type === 'reask') {
+    // 孩子说“我想听歌/画画”时别抢过来再问一遍；只有像在猜、或者没听懂时才由故事轮接管。
+    const kind = classifyIntent(said).kind
+    if (kind === 'chat' || kind === 'unknown' || kind === 'question') {
+      return tellStory({ text: said, store, memory })
+    }
+  }
+  if (action.type === 'restart' || action.type === 'personal') return tellStory({ text: said, store, memory })
+  if (action.type === 'continue' && storyish) return tellStory({ text: said, store, memory })
+  if (action.type === 'start' && storyish) return tellStory({ text: said, store, memory })
+  return null
+}
+
+// 给 userPayload 的硬提示：命中故事意图/待答/等代称时，逼模型调工具。
+export function storyPromptHint(text = '') {
+  try {
+    const state = storyStore.read()
+    if (state.awaitingName) return '孩子在说故事里的小朋友叫什么名字：本轮必须调用 tell_story，把这句话当代称。'
+    if (state.pending?.kind === 'offer') return '奇奇刚问要不要听一个你和我一起的故事：如果孩子在回答，必须调用 tell_story。'
+    if (state.pending) return '上一轮奇奇问了故事里的问题：如果孩子在回答，必须调用 tell_story，把这句话当答案。'
+    const said = String(text || '')
+    if (/讲(个|一个)?故事|讲故事|接着讲|继续讲|后来呢|然后呢|换个故事|再讲一个|我和奇奇|我的故事/.test(said)) {
+      return '孩子想听故事：本轮必须调用 tell_story，不要自己编故事。'
+    }
+  } catch {}
+  return ''
+}
+
+// 工具入口：模型调用 tell_story() 时走这里。
+export function tellStory({ text = '', store = storyStore, memory = memoryStore } = {}) {
+  const state = store.read()
+  const said = String(text || '').trim()
+
+  if (state.awaitingName) return finishName(said, store, memory)
+
+  const action = decideStoryAction(said, state)
+  const current = state.current ? SERIES_BY_ID[state.current] : null
+
+  // 提议还挂着，但孩子说别的：撤掉提议，按正常流程走。
+  if (state.pending?.kind === 'offer' && !action.type.startsWith('offer-')) {
+    store.clearPending()
+    store.setRestarts(0)
+  }
+
+  if (action.type === 'offer-accept') {
+    store.clearPending()
+    store.setRestarts(0)
+    return personal(store, memory)
+  }
+  if (action.type === 'offer-answer') {
+    store.clearPending()
+    store.setRestarts(0)
+    return action.option === '好呀' ? personal(store, memory) : start(store, nextSeries(store).id)
+  }
+  if (action.type === 'offer-decline') {
+    store.clearPending()
+    store.setRestarts(0)
+    return start(store, nextSeries(store).id)
+  }
+
+  if (action.type === 'answer') {
+    store.setRestarts(0)
+    const pending = state.pending
+    const series = SERIES_BY_ID[pending.series]
+    return deliver(store, series, pending.chapter, pending.beat + 1, {
+      prefix: '你说' + action.option + '呀。',
+      choice: action.option,
+      choiceBeat: pending.beat,
+    })
+  }
+  if (action.type === 'auto') {
+    store.setRestarts(0)
+    const pending = state.pending
+    const series = SERIES_BY_ID[pending.series]
+    return deliver(store, series, pending.chapter, pending.beat + 1, {
+      prefix: '没关系，那奇奇帮你选——' + action.option + '。',
+      choice: action.option,
+      choiceBeat: pending.beat,
+    })
+  }
+  if (action.type === 'restart') return restart(store)
+  if (action.type === 'personal') return personal(store, memory)
+
+  if (current && action.type === 'reask') {
+    const pending = state.pending
+    const next = { ...pending, attempts: (pending.attempts || 0) + 1 }
+    store.setPending(next)
+    const ask = { q: pending.ask.q, options: pending.ask.options.map((option) => option.label) }
+    const text = '没关系，猜哪个都行。'
+    return {
+      ok: true,
+      reask: true,
+      series: current.title,
+      seriesId: current.id,
+      text,
+      say: text + askTail({ q: ask.q, options: pending.ask.options }),
+      ask,
+      image: current.cover,
+      finished: false,
+    }
+  }
+  if (current && action.type === 'skip') {
+    store.setRestarts(0)
+    const pending = state.pending
+    return deliver(store, current, pending.chapter, pending.beat + 1)
+  }
+  if (current && action.type === 'continue') {
+    const progress = store.progress(current.id)
+    if (progress.done) return offerPersonal(store, { finished: true, series: current.title, seriesId: current.id, image: current.cover })
+    return deliver(store, current, progress.chapter, progress.beat)
+  }
+
+  return start(store, FIXED_SERIES[0].id)
+}

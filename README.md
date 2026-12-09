@@ -68,6 +68,7 @@
   - 音乐：接 Meting-Agent（stdio MCP，网易云 / QQ音乐 / 酷狗 / 酷我）搜真实曲库，返回播放直链 + 歌词；拿不到链接退“念歌词”，搜不到再退本地 5 首儿歌，最后切 WebAudio 合成。带成人内容与不相关结果过滤。直链经 `/api/music/stream` 同源代理播放（曲库多为 http，直接播会被浏览器的混合内容策略拦掉）。孩子说“想听歌/想听儿歌”时会在这一轮里强制要求调 `play_music`，杜绝“嘴上说找到、实际没放”。
 - **占位工具**：车机设置、车内屏幕、摄像头、定位、家长联系；返回 `simulated:true`，提示词要求如实说“现在还不能”。
 - **记忆**：记住孩子说的喜好、害怕的东西、名字/年龄，以及「今天在车上看到小狗」这类事件；下一轮自动带上（不是逐条念）。数据存在本机 `data/local_db.json`，服务端读写、零外部依赖；家长面板能看到「记住了几条」。
+- **故事连载**：6 个系列（森林恐龙 / 海底世界 / 太空 / 城堡 / 恐龙幼儿园 / 我和奇奇），每个 3 章 × 3 段；每次讲一段，进度存在 `data/stories.json`，下次说「接着讲」就能续上。第 1、2 段末尾有二选一问题，孩子可以说话回答，也可以点屏幕下方的大按钮；说「不知道」奇奇会帮着选，答错一次再问、两次代选。每章配一张插图（封面本地、插图按章生成）。系列讲完或连着换两部都不喜欢时，奇奇会主动问要不要听一个「你和我」的故事。「讲一个我和奇奇的故事」会先问一个代称，再把这个名字写进故事。
 - **快路径**：问候、谢谢、再见、简单应答、情绪安抚、明确不要工具、重复上一轮；不调工具，末尾「（快速响应）」。
 - **安全**：身份披露、PII 保护、自伤/危险拦截、年龄分层、45 分钟强制休息；确定性守卫先于大模型。
 
@@ -138,6 +139,10 @@ qiqi/
   server/            Node 服务端（HTTP / WebSocket / ReAct / 工具 / 语音）
     meting.js        Meting-Agent MCP 客户端 + 曲库搜索/过滤/降级/缓存
     music-stream.js  音乐 CDN 同源代理（域名白名单 + Range 透传）
+    story.js         故事状态机（确定性故事轮、选项匹配、tell_story）
+    story-scripts.js 6 个故事系列剧本（纯数据）
+    story-store.js   故事进度 data/stories.json 读写
+    memory-store.js  记忆 data/local_db.json 读写
   public/            无构建前端（HTML / CSS / ES Modules）
     app.js           车载 UI、状态栏、抽屉、家长面板、音频/会话状态
     voice.js         连续麦克风、VAD、唤醒匹配、ASR 流
@@ -155,6 +160,7 @@ mic-status.js    麦克风四态判定（纯函数）
   assets/fallback/   图片降级用的本地贴纸 SVG
   assets/qiqi/       新 Q 版角色分层 WebP（站立 / 闭嘴 / 思考 / 躺睡）
   assets/scenes/     白天 / 夜晚森林场景 WebP
+  assets/stories/    6 张故事封面（WebP）
   docs/              预览图、动作预览 GIF、avatar-preview.html（状态/尺寸预览页）
   scripts/           儿歌合成 + 角色素材合成（import_qiqi_assets.py）
   tests/             单元与集成探针
@@ -185,6 +191,11 @@ mic-status.js    麦克风四态判定（纯函数）
 # 播放中可被唤醒词打断
 & "<node.exe>" tests/voice_barge.test.mjs
 
+# 故事：剧本结构 / 进度存储 / 状态机
+& "<node.exe>" tests/story_scripts.test.mjs
+& "<node.exe>" tests/story_store.test.mjs
+& "<node.exe>" tests/story_flow.test.mjs
+
 # 服务探针（需要服务已启动）
 & "<node.exe>" tests/ws_probe.mjs "你好"
 & "<node.exe>" tests/voice_probe.mjs
@@ -197,6 +208,7 @@ mic-status.js    麦克风四态判定（纯函数）
 
 - 无账号、无广告、无第三方统计；**对话正文不落盘**，媒体 24 小时后自动清理。
 - **记忆是例外**：孩子说的喜好/害怕/名字/年龄和「今天发生了什么」会被提取成短句存进本机 `data/local_db.json`（`data/` 已 gitignore，不会上传任何地方），跨会话保留；不做逐字记录，手机号/身份证/住址/学校会被过滤掉。家长面板可看条数，删数据就是删这个文件（或调 `DELETE /api/memory`）。
+- **故事进度也是本地文件**：`data/stories.json` 只存讲到第几段、选了什么、孩子说的代称，同样不联网。
 - 日志不记录孩子原话/PII；PII 命中时原文替换为 `[已隐藏]`，不进入模型历史。
 - 本地 VAD 在静音时不发送音频；检测到说话才把该语音段发给豆包 ASR。休眠停止麦克风。
 - 浏览器 ASR 模式下音频由浏览器语音服务处理；豆包 ASR 模式下音频只在本机服务与豆包之间传输，不落盘。

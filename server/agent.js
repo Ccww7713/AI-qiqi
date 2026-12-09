@@ -5,7 +5,8 @@ import { ReactParser, SentenceEmitter, splitSentences } from './react.js'
 import { buildSystemPrompt, buildFastPrompt, userPayload } from './prompts.js'
 import { guardInput, filterOutput, ensureFastMarker, cleanForSpeech } from './safety.js'
 import { addMessage, rateLimit, checkRest } from './sessions.js'
-import { executeTool, compactResult } from './tools.js'
+import { executeTool, compactResult, illustrate } from './tools.js'
+import { storyPromptHint, planStoryTurn } from './story.js'
 
 const REPEAT_RE = /^(再|重新)(讲|说)(一遍|一次)|再说一遍|再讲一遍|重复一下|再说一次/
 const GREETING_RE = /^(你好|嗨|哈喽|嗨喽|早上好|中午好|下午好|晚上好|奇奇你好|你好呀)/
@@ -66,12 +67,36 @@ function updateLast(session, userText, finalText) {
   session.lastFinalAt = Date.now()
 }
 
+async function runStoryTurn(session, text, sendFn, result) {
+  send(sendFn, { type: 'user_ack', displayText: text })
+  send(sendFn, { type: 'state', phase: 'speaking' })
+  if (result.image) {
+    send(sendFn, { type: 'media', kind: 'image', url: result.image, caption: result.series || '', provider: 'local' })
+  }
+  const ask = result.ask || null
+  const speech = String(result.say || result.text || '')
+  send(sendFn, { type: 'assistant_delta', text: speech })
+  const filtered = filterOutput(speech)
+  send(sendFn, { type: 'assistant_done', text: filtered, fastPath: false, story: true })
+  if (ask) send(sendFn, { type: 'story_choice', question: ask.q, options: ask.options })
+  speakSentences(sendFn, filtered)
+  updateLast(session, text, filtered)
+  send(sendFn, { type: 'done' })
+  // 章节开头：后台补一张插图，画完再挂到这一轮（不挡说话）。
+  if (result.chapterStart && result.scene) {
+    const scene = result.scene
+    setTimeout(() => {
+      illustrate(scene, { session, send: sendFn }).catch(() => {})
+    }, 1500)
+  }
+}
+
 async function runFast(session, text, sendFn, signal, memory = []) {
   send(sendFn, { type: 'state', phase: 'thinking' })
   const messages = [
     { role: 'system', content: buildFastPrompt(session.ageBand, memory) },
     ...session.messages.slice(-6),
-    { role: 'user', content: userPayload(session, text) },
+    { role: 'user', content: userPayload(session, text, storyPromptHint(text)) },
   ]
   let full = ''
   let first = true
@@ -99,12 +124,13 @@ async function runReact(session, text, sendFn, signal, memory = []) {
   const messages = [
     { role: 'system', content: buildSystemPrompt(session.ageBand, memory) },
     ...session.messages.slice(-12),
-    { role: 'user', content: userPayload(session, text) },
+    { role: 'user', content: userPayload(session, text, storyPromptHint(text)) },
   ]
   let finalText = ''
   let finalFiltered = ''
   let rounds = 0
   let sawAny = false
+  let storyAsk = null
   const emitter = new SentenceEmitter((sentence) => {
     const safe = filterOutput(sentence)
     speak(sendFn, safe)
@@ -202,6 +228,12 @@ async function runReact(session, text, sendFn, signal, memory = []) {
       if (result?.animation && action.name === 'make_video') {
         send(sendFn, { type: 'video_failed', provider: result.provider, message: result.message || '动画迷路了', fallback: 'mascot-dance' })
       }
+      if (action.name === 'tell_story') {
+        if (result?.image) {
+          send(sendFn, { type: 'media', kind: 'image', url: result.image, caption: result.series || '', provider: 'local' })
+        }
+        storyAsk = result?.ask || null
+      }
       messages.push({ role: 'user', content: '[Observation] ' + JSON.stringify(compactResult(result)) + '\n请继续：最多一个 Action，或给出 Final Answer。' })
     }
 
@@ -245,6 +277,7 @@ async function runReact(session, text, sendFn, signal, memory = []) {
   finalFiltered = filterOutput(finalText.trim())
   if (!finalFiltered) finalFiltered = '奇奇在这里呀，你想聊点什么？'
   send(sendFn, { type: 'assistant_done', text: finalFiltered, fastPath: false })
+  if (storyAsk) send(sendFn, { type: 'story_choice', question: storyAsk.q, options: storyAsk.options })
   updateLast(session, text, finalFiltered)
   send(sendFn, { type: 'done' })
 }
@@ -303,6 +336,13 @@ export async function runTurn(session, rawText, sendFn, signal, memory = []) {
     session.lastFinal = replay
     session.lastFinalAt = Date.now()
     send(sendFn, { type: 'done' })
+    return
+  }
+
+  // 故事轮：确定性出正文，不让模型即兴编（实测第二段会被编跑）。
+  const storyTurn = planStoryTurn(text)
+  if (storyTurn && storyTurn.ok) {
+    await runStoryTurn(session, text, sendFn, storyTurn)
     return
   }
 

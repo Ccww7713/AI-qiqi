@@ -128,6 +128,7 @@ const els = {
   drawerClose: $('#drawer-close'),
   parentSheet: $('#parent-sheet'),
   memoryStatus: $('#memory-status'),
+  storyChoices: $('#story-choices'),
   parentClose: $('#parent-close'),
   parentSave: $('#parent-save'),
   ageSelect: $('#age-select'),
@@ -540,7 +541,8 @@ function handleEvent(message) {
       assistant.fastPath = Boolean(message.fastPath)
       assistant.provider = message.provider || ''
       assistant.done = false
-      if (state.muted) renderFinalAnswer(assistant.text)
+      // 故事正文要直接看得见：音频没解锁时也能读，别只等字幕。
+      if (state.muted || message.story) renderFinalAnswer(assistant.text)
       if (!els.drawer.hidden) renderDrawer()
       break
     }
@@ -576,6 +578,9 @@ function handleEvent(message) {
       break
     case 'rest':
       showRest(message.until)
+      break
+    case 'story_choice':
+      renderStoryChoices(message)
       break
     case 'done':
       completeTurn()
@@ -748,14 +753,50 @@ function sendUserText(text) {
   els.stageMedia.hidden = true
   closeViewer()
   setAnswerLayout('')
+  clearStoryChoices()
   voice.onTurnStarted()
   state.lastSentText = value
   wsSend({ type: 'user_text', text: value })
   if (!els.drawer.hidden) renderDrawer()
 }
 
+function mediaTarget() {
+  if (state.current) return state.current
+  for (let i = state.messages.length - 1; i >= 0; i -= 1) {
+    if (state.messages[i].role === 'assistant') return state.messages[i]
+  }
+  return ensureAssistant()
+}
+
+function renderStoryChoices(message) {
+  if (!els.storyChoices) return
+  const options = Array.isArray(message.options) ? message.options.slice(0, 2) : []
+  if (!options.length) {
+    clearStoryChoices()
+    return
+  }
+  els.storyChoices.innerHTML = ''
+  for (const option of options) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'story-choice'
+    button.textContent = option
+    button.addEventListener('click', () => sendUserText(option))
+    els.storyChoices.appendChild(button)
+  }
+  els.storyChoices.hidden = false
+  document.body.dataset.storyChoices = '1'
+}
+
+function clearStoryChoices() {
+  if (!els.storyChoices) return
+  els.storyChoices.hidden = true
+  els.storyChoices.innerHTML = ''
+  delete document.body.dataset.storyChoices
+}
+
 function handleMedia(message) {
-  const assistant = ensureAssistant()
+  const assistant = mediaTarget()
   if (message.kind === 'image') {
     const media = { kind: 'image', status: 'ready', url: message.url, caption: message.caption || '', provider: message.provider || '', degraded: Boolean(message.degraded) }
     // 画图时先挂了"正在画"的占位，图回来了就地替换，别并排多出一张空卡。
@@ -774,7 +815,7 @@ function handleMedia(message) {
 
 // 奇奇开始画了：先在回答区摆一块"正在画"的占位，孩子知道它没偷懒。
 function handleImagePending(message) {
-  const assistant = ensureAssistant()
+  const assistant = mediaTarget()
   if (assistant.media.some((item) => item.kind === 'image' && item.status === 'pending')) return
   assistant.media.push({
     kind: 'image',

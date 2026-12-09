@@ -1031,3 +1031,40 @@ body[data-voice="thinking"] .voice-state::after { content: " · · ·"; animatio
 }
 .memory-status[data-state='ok'] { color: #12805c; background: rgba(18, 128, 92, 0.12); }
 .memory-status[data-state='error'] { color: #b26a00; background: rgba(178, 106, 0, 0.14); }
+
+/* 故事里的二选一：车机上要够大，颠簸也点得中 */
+.story-choices {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  gap: 16px;
+  justify-content: center;
+  width: min(680px, 62vw);
+}
+.story-choices[hidden] { display: none; }
+.story-choice {
+  flex: 1 1 0;
+  min-height: 64px;
+  padding: 12px 22px;
+  border-radius: 999px;
+  border: 3px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.94);
+  color: #16323a;
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.story-choice:active { transform: translateY(1px) scale(0.99); box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18); }
+/* 出选项时把底部提示让开，别压住按钮 */
+body[data-story-choices='1'] .voice-state { opacity: 0; }
+/* 出选项时把正文整体抬高，别让按钮压住最后一行 */
+body[data-story-choices='1'] .stage-inner { padding-bottom: 13vh; }
+/* 故事这一轮字多，正文要放得下问题 */
+body[data-story-choices='1'] .final-answer { max-height: min(7.6em, 38vh); }

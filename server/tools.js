@@ -8,6 +8,7 @@ import { chooseSticker } from './safety.js'
 import { resolveSong } from './meting.js'
 import { proxyMusicUrl } from './music-stream.js'
 import { resolveMusicQuery } from './music-intent.js'
+import { tellStory } from './story.js'
 import { rateLimit, prune } from './sessions.js'
 
 const STYLE = '儿童绘本插画风格，圆润可爱，柔和明亮的色彩，简洁背景，无文字，无恐怖暴力内容。'
@@ -345,6 +346,20 @@ function placeholderTool(name) {
   return { ok: true, provider: 'device', simulated: true, capability: info.capability, message: info.message }
 }
 
+// 故事插图：章节开始时后台画一张，画完补一条 media；不阻塞讲故事。
+export async function illustrate(prompt, ctx = {}) {
+  const text = String(prompt || '').trim()
+  if (!text) return null
+  const keys = ctx.keys || (await import('./credentials.js')).getKeys()
+  const send = typeof ctx.send === 'function' ? ctx.send : null
+  const quiet = send ? (msg) => { if (msg && msg.type !== 'image_pending') send(msg) } : undefined
+  const result = await imageTool({ prompt: text }, { ...ctx, keys, send: quiet })
+  if (result?.ok && result.url && result.provider === 'seedream' && send) {
+    send({ type: 'media', kind: 'image', url: result.url, caption: result.caption || '奇奇画的', provider: result.provider, degraded: Boolean(result.degraded) })
+  }
+  return result
+}
+
 export function compactResult(result) {
   if (!result) return result
   const copy = { ...result }
@@ -372,9 +387,10 @@ export async function executeTool(name, args, ctx) {
   if (tool === 'make_video') return videoTool(args || {}, ctx)
   if (tool === 'web_search') return searchTool(args || {}, ctx)
   if (tool === 'play_music') return musicTool(args || {}, ctx)
+  if (tool === 'tell_story') return tellStory({ text: ctx.turnText || '' })
   return { ok: false, provider: 'none', message: '奇奇没有这个工具：' + tool }
 }
 
 export function toolNames() {
-  return ['draw_image', 'make_video', 'web_search', 'play_music', ...Object.keys(PLACEHOLDERS)]
+  return ['draw_image', 'make_video', 'web_search', 'play_music', 'tell_story', ...Object.keys(PLACEHOLDERS)]
 }

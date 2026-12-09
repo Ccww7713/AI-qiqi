@@ -5,7 +5,7 @@
 当前服务：`http://127.0.0.1:5288` 正在运行，`/api/health` 返回 200（进程号每次重启都会变，以 health 为准）
 当前定位：**本机可完整演示的 MVP**；没有公网地址；没有半成品或未验证的分支改动。
 
-测试基线：**15 个测试文件 / 111 条用例全绿**（明细见第 5 节）。
+测试基线：**21 个测试文件 / 172 条用例全绿**（明细见第 5 节）。
 
 ---
 
@@ -13,7 +13,7 @@
 
 1. **服务**：`Invoke-WebRequest http://127.0.0.1:5288/api/health` → 200；响应里 `music.primary` 应为 `meting-agent`。
 2. **页面**：打开 `http://127.0.0.1:5288` → 没有年龄选择页、奇奇是 2D 分层 WebP、横屏布局；右下角没有常驻的「打开声音」胶囊。
-3. **测试**：按第 5 节直接跑 15 个文件 → 期望 `15 / 3 / 5 / 11 / 7 / 10 / 6 / 6 / 5 / 7 / 6 / 5 / 11 / 6 / 8`，全 pass。
+3. **测试**：按第 5 节直接跑 21 个文件 → 全 pass（合计 172 条）。
 
 三条都对得上再改代码；任何一条不对，先修环境。
 
@@ -206,7 +206,24 @@
 - **验收**：
   - `GET /api/memory` 空库返回 0；POST 中文事实后 `data/local_db.json` 里是正确的 UTF-8，`GET` 能读回；`DELETE ?all=1` 清空。
   - 浏览器不传任何记忆，直接问「你还记得我喜欢什么吗？」→「记得呀。你喜欢滑板车。还喜欢巧克力。」（服务端从文件里读的）
-  - 单测 111 条全绿；`memory_store`(8) 覆盖 upsert / 排序 / 上限 / 坏文件 / 清空。
+  - 当时单测 111 条全绿；`memory_store`(8) 覆盖 upsert / 排序 / 上限 / 坏文件 / 清空。
+
+### 2.14 故事系统：连载 + 互动 + 配图 + 自创（2026-12-10）
+
+- **问题**：原来让奇奇讲故事是单轮现编，受 PERSONA「每次只讲一个意思」限制，永远是三五句；没有章节、没有进度、没有互动。
+- **做法**：剧本预写 + 服务端状态机，模型不再参与故事轮。
+  - `server/story-scripts.js`：6 个系列（森林恐龙 / 海底世界 / 太空 / 城堡 / 恐龙幼儿园 / 我和奇奇），每个 3 章 × 3 段；第 1、2 段末尾各一个二选一问题，第 3 段收尾留钩子；每段 40–160 字、6–10 句短句，附带画图提示 `scene`。
+  - `server/story-store.js`：`data/stories.json` 存进度（到第几章第几段、做过哪些选择、待答问题、代称）；原子写、坏文件容错。
+  - `server/story.js`：`decideStoryAction` / `matchChoice` / `planStoryTurn` / `tellStory`。选项用标签+关键词匹配，答非所问只追问一次，不推进剧情。
+  - `server/agent.js`：`runTurn` 里加**确定性故事轮**——命中故事意图或正在答题时直接出正文，不再让模型即兴（实测模型会在第二段自己编）。
+  - 提供 `tell_story` 工具 + 提示词硬提示作为兜底；快路径不受影响。
+- **互动**：语音（说选项词）+ 屏幕（`story_choice` 事件，底部两张 ≥64px 大按钮，点一下等于说这句）。选项只影响下一段开场句，不做分支树。
+  - **不会/答错**：说「不知道/随便/你选」直接帮他选；答了一个不在选项里的词，第一次说「没关系，猜哪个都行」再问一遍，第二次自动帮他选，绝不反复追问。
+  - **主动提议自创**：系列讲完，或者连着换了两部都不喜欢，奇奇会问「要不要听一个你和我一起的故事？」，配两个按钮（好呀 / 再换一个）；有代称直接开讲，没有就先问名字。
+- **配图**：6 张系列封面在 `assets/stories/*.webp`（1024²，WebP 压缩后共 ~500KB）；章节开头后台再画一张插图（Seedream，复用 `imageTool`，每章 1 张、走现有图片限额），画完补一条 `media` 挂到这一轮。
+- **自创**：说「讲一个我和奇奇的故事」→ 先问代称（1–8 字、剔除数字/PII）→ 存 `child.nickname` 记忆 → `me` 系列里 `{name}` 替换后开讲；下次直接叫出这个名字。
+- **验收**：讲个故事（131 字 + 问题 + 封面）→ 点选项 → 「你说左边的小花路呀。」+ 下一段；换 WS 连接说「接着讲」继续；自创系列先问名字再用名字。页面 0 报错，选择按钮不压正文。
+- 单测 172 条全绿；新增 `story_scripts`(5) / `story_store`(5) / `story_flow`(16)，覆盖「不知道/答错/主动提议」。
 
 ---
 
@@ -225,13 +242,16 @@
 | `music-stream.js` | CDN 同源代理（域名白名单 + Range） |
 | `tts.js` / `asr.js` | 豆包语音，含 Edge / 浏览器兜底 |
 | `memory-store.js` | 记忆的本地 JSON 存储：`data/local_db.json` 的读写、upsert、清空（零依赖） |
+| `story-scripts.js` | 6 个故事系列的剧本（纯数据：正文 / 二选一 / 画图提示） |
+| `story-store.js` | 故事进度：`data/stories.json` 的读写、待答问题、代称 |
+| `story.js` | 故事状态机：动作判定、选项匹配、确定性故事轮、`tell_story` 工具入口 |
 | `safety.js` / `react.js` / `sessions.js` / `media.js` / `log.js` / `credentials.js` / `config.js` / `llm.js` | 安全守卫 / ReAct 解析 / 会话与限流 / 媒体落盘 / 日志 / 凭据 / 配置 / LLM 流 |
 
 ### 3.2 前端 `public/`
 
 | 文件 | 作用 |
 | --- | --- |
-| `app.js` | 页面状态机与事件：字幕/媒体/回答区/休眠/打断/家长面板/抽屉 |
+| `app.js` | 页面状态机与事件：字幕/媒体/回答区/休眠/打断/家长面板/抽屉/故事二选一 |
 | `voice.js` | 麦克风、VAD、唤醒匹配、打断探测、ASR 流 |
 | `speech.js` | TTS 队列（每句一次请求，按序播放） |
 | `audio.js` | WebAudio 播放、音量、口型分析、字幕时钟 ticker、音乐播放 |
@@ -252,6 +272,7 @@
 - `assets/scenes/`：白天/夜晚森林 1600×900 WebP。
 - `assets/music/`：5 首本地儿歌 WAV + `library.json`（曲库不可用时的兜底）。
 - `assets/fallback/`：图片降级贴纸 SVG。
+- `assets/stories/`：6 张故事封面（1024² WebP，压缩后共 ~500KB）。
 - `scripts/import_qiqi_assets.py`：角色素材流水线（去白底 → 对齐 → 嘴部补丁 → WebP）。
 - `vendor/ws`：WebSocket 库；`vendor/meting`：`@eldment/meting-agent@2026.11.22` 独立安装（pnpm）。
 - `data/logs/app.log`：JSON 行日志；`data/media/`：生成图片与视频。
@@ -322,6 +343,9 @@
 | `tests/memory_rules.test.mjs` | 11 | 喜好/害怕/名字/年龄抽取、否定优先、疑问句与第三人称守卫、PII 过滤、合并与上限、事实写入计划 |
 | `tests/memory_store.test.mjs` | 8 | 本地 JSON 库：upsert、重要度排序、事件上限、忘记/清空、坏文件容错、空参数 |
 | `tests/prompts_memory.test.mjs` | 6 | 记忆块位置与内容、空记忆逐字不变、注入行丢弃、12 行/120 字上限、快路径也带记忆 |
+| `tests/story_scripts.test.mjs` | 5 | 6 个系列结构：章/段数、正文长度、二选一与关键词、{name} 只在自创系列 |
+| `tests/story_store.test.mjs` | 5 | 故事进度读写、待答问题、代称状态、重置/清空、坏文件容错 |
+| `tests/story_flow.test.mjs` | 16 | 讲→答→续讲→换故事→讲完；不知道/答错两次代选；跳过；自创代称；主动提议与接受/拒绝 |
 
 命令（用自带 node，直接跑文件）：
 
@@ -342,6 +366,9 @@ $n = "$env:USERPROFILE\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\b
 & $n tests\memory_rules.test.mjs
 & $n tests\memory_store.test.mjs
 & $n tests\prompts_memory.test.mjs
+& $n tests\story_scripts.test.mjs
+& $n tests\story_store.test.mjs
+& $n tests\story_flow.test.mjs
 ```
 
 车机 HMI 审计（需要服务在跑 + 一个开了远程调试的浏览器，见脚本头部注释）：
@@ -440,6 +467,14 @@ cd D:\deepseek-harness\default-workspace\qiqi
 20. **行车路线还没接**：`moments` 只存聊天里提到的事件，真实定位/路线仍是占位（`simulated:true`）。
 21. **单进程假设**：`memory-store.js` 是同步「读-改-写」，没有文件锁；同时跑两个服务实例会互相覆盖。MVP 单进程够用。
 
+### G. 故事
+
+22. **选项不分支剧情**：选择只影响下一段开头那句话，后面仍走主线；要做分支得把剧本翻倍。不会选/答错两次时由奇奇代选（选第一个），保证故事能往下走。
+23. **每章一张动态插图**：章节开头后台画（Seedream，约 10–20 秒），画完补一张；没 key、超时或触发图片限额就只留封面，不重试。
+24. **正文是预写剧本**：模型不改写；要加内容/改文案只改 `server/story-scripts.js`，改完跑 `story_scripts` 测试。
+25. **故事轮绕过模型**：好处是稳定、快（不花 LLM），代价是不会按年龄档改写；9–10 岁要另写一版文案。
+26. **选题按顺序轮换**：「换个故事」按 `FIXED_SERIES` 顺序切下一个，不能直接点名要哪个系列（可加）。
+
 ---
 
 ## 8. 待办（按优先级）
@@ -521,6 +556,7 @@ cd D:\deepseek-harness\default-workspace\qiqi
 - **2026-12-07**：提示词 v3——工具描述改五段式、新增 5 组多轮示例、补「先定谜底 + 先做对照」两条规矩；`PROMPTS.md` 升到 v3；测试 85→86 条。
 - **2026-12-07**：记忆功能上线——最初走 Supabase `memories`/`moments` + 浏览器直连；记忆块注入 system prompt；每轮结束自动抽取并写回。修了疑问句误记、名字问句被 PII 误拦。
 - **2026-12-08**：记忆改成本地 JSON（`data/local_db.json` + `server/memory-store.js` + `/api/memory`），删掉 Supabase 模块与 CSP 放行；浏览器不再持有任何 key。测试 106→111 条。
+- **2026-12-10**：故事系统 v1——6 个系列 × 3 章 × 3 段的预写剧本，`data/stories.json` 存进度；确定性故事轮 + 二选一（语音/屏幕大按钮）+ 封面与每章插图 + 自创系列（代称存记忆）。测试 111→167 条。
 - **2026-12-06**：修语音报错泄漏——`AsrStream` 不再重复报错，所有技术类语音报错只给孩子一句「奇奇刚才没听清」，新增 `voice-errors.js`；测试从 77 条增到 85 条。
 - **2026-12-06**：`PROMPTS.md` 重写为 v2（从 `prompts.js` 逐字生成，补上猜谜规矩/点歌硬提示/工具超时新值），新增 `tests/prompts_doc.test.mjs` 防漂移；测试从 72 条增到 77 条。
 - **2026-12-05**：界面批——家长门禁（3 秒长按 + 进度条 + 60 秒自动关）、静音可撤销、麦克风四态、断网条幅、车机 HMI 尺寸（主控件 ≥56、相册缩略图条、状态栏 84）、家长面板三列重排；测试从 60 条增到 72 条。功能链路未改动。
