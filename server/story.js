@@ -8,6 +8,7 @@ import { classifyIntent } from './intent.js'
 
 const NEW_STORY = /换(个|一个)?故事|新(的)?故事|另一个故事|再讲一个|重新讲|换一个/
 const PERSONAL = /我和奇奇|我的故事|关于我|讲我的|我自己的故事/
+const WANT_STORY = /讲(个|一个)?故事|讲故事|想听故事|听个故事|来个故事/
 const CONTINUE = /继续|接着|后来|然后|下面呢|再往下|还讲|讲(个|一个)?故事/
 // 孩子不会 / 不想选：直接帮他选，别让一个 3 岁的小孩卡在选择题上。
 const UNSURE = /不知道|不晓得|不清楚|随便|都行|都可以|你选|你帮|猜不到|想不到|没想好|不懂|不会|告诉我|你说吧|什么呀|忘啦/
@@ -33,6 +34,23 @@ export function decideStoryAction(text, state = {}) {
   const said = String(text || '').trim()
   const pending = state.pending || null
 
+  if (pending && pending.kind === 'resume') {
+    const option = matchChoice(said, pending.ask)
+    if (option) return { type: 'resume-answer', option }
+    if (CONTINUE.test(said)) return { type: 'resume' }
+    if (NEW_STORY.test(said)) return { type: 'pick-ask' }
+    if (PERSONAL.test(said)) return { type: 'personal' }
+    return { type: 'resume-answer', option: '继续上次' }
+  }
+
+  if (pending && pending.kind === 'pick') {
+    const option = matchChoice(said, pending.ask)
+    if (option) return { type: 'pick', option }
+    if (NEW_STORY.test(said)) return { type: 'pick-more' }
+    if (PERSONAL.test(said)) return { type: 'personal' }
+    return { type: 'pick-more' }
+  }
+
   if (pending && pending.kind === 'offer') {
     const option = matchChoice(said, pending.ask)
     if (option) return { type: 'offer-answer', option }
@@ -44,6 +62,8 @@ export function decideStoryAction(text, state = {}) {
     const option = matchChoice(said, pending.ask)
     if (option) return { type: 'answer', option }
     if (UNSURE.test(said)) return { type: 'auto', option: pending.ask.options[0].label }
+    // 中途又说“讲个故事”：别默默跳过问题，先问要不要继续/换新的
+    if (WANT_STORY.test(said) && !/接着|继续|后来|然后/.test(said)) return { type: 'ask' }
     if (CONTINUE.test(said)) return { type: 'skip' }
     if (NEW_STORY.test(said)) return { type: 'restart' }
     if (PERSONAL.test(said)) return { type: 'personal' }
@@ -52,8 +72,9 @@ export function decideStoryAction(text, state = {}) {
     return { type: 'reask' }
   }
 
-  if (NEW_STORY.test(said)) return { type: 'restart' }
   if (PERSONAL.test(said)) return { type: 'personal' }
+  if (WANT_STORY.test(said)) return { type: 'ask' }
+  if (NEW_STORY.test(said)) return { type: 'restart' }
   if (state.current) return { type: 'continue' }
   return { type: 'start' }
 }
@@ -90,6 +111,19 @@ function nextPosition(series, chapter, beat) {
 const labelOf = (option) => (typeof option === 'string' ? option : (option && option.label) || '')
 const askTail = (ask) => (ask ? ' ' + ask.q + '是' + labelOf(ask.options[0]) + '，还是' + labelOf(ask.options[1]) + '？' : '')
 
+// 选对了要像真的在聊天，而不是只复述一遍。
+const ACKS = [
+  (option) => '答对啦！就是' + option + '。',
+  (option) => '你真聪明！那就' + option + '。',
+  (option) => '好主意！就' + option + '吧。',
+  (option) => '是的就是' + option + '。',
+]
+
+function lastSentence(text) {
+  const sentences = String(text || '').match(/[^。！？!?]+[。！？!?]?/g) || []
+  return (sentences[sentences.length - 1] || '').trim().slice(0, 60)
+}
+
 function buildResult(series, chapter, beat, text, extra = {}) {
   const ch = series.chapters[chapter]
   const item = ch.beats[beat]
@@ -119,13 +153,20 @@ function deliver(store, series, chapter, beat, { prefix = '', choice = '', choic
   if (!ch || !ch.beats[beat]) return { ok: false, message: '这一段故事不存在' }
   const item = ch.beats[beat]
   const name = store.personalName() || '小朋友'
-  const text = (prefix || '') + String(item.text).replace(/\{name\}/g, name)
+  const body = String(item.text).replace(/\{name\}/g, name)
+  const text = (prefix || '') + body
   const next = nextPosition(series, chapter, beat)
 
   const previous = store.progress(series.id)
   const choices = Array.isArray(previous.choices) ? previous.choices.slice() : []
   if (choice) choices.push({ chapter, beat: choiceBeat, option: choice })
-  store.setProgress(series.id, { chapter: next.chapter, beat: next.beat, done: next.done, choices })
+  store.setProgress(series.id, {
+    chapter: next.chapter,
+    beat: next.beat,
+    done: next.done,
+    choices,
+    recap: lastSentence(body),
+  })
   if (item.ask) {
     store.setPending({ series: series.id, chapter, beat, ask: item.ask, at: Date.now(), attempts: 0 })
   } else {
@@ -139,9 +180,69 @@ function start(store, id) {
   const series = SERIES_BY_ID[id]
   if (!series) return { ok: false, message: '没有这个故事' }
   store.setCurrent(id)
-  store.setProgress(id, { chapter: 0, beat: 0, done: false, choices: [] })
+  store.setProgress(id, { chapter: 0, beat: 0, done: false, choices: [], recap: '' })
   store.clearPending()
   return deliver(store, series, 0, 0)
+}
+
+function unfinished(store, seriesId) {
+  const progress = store.progress(seriesId)
+  return Boolean(progress) && !progress.done && (progress.chapter > 0 || progress.beat > 0)
+}
+
+function askResume(store, series) {
+  const progress = store.progress(series.id)
+  const recap = progress.recap || ''
+  const lead = '上次的《' + series.title + '》还没讲完。' + (recap ? '我们讲到了' + recap : '')
+  const ask = {
+    q: '上次的《' + series.title + '》还没讲完，要接着听吗？',
+    options: [
+      { label: '继续上次', keywords: ['继续', '接着', '上次', '要', '听'] },
+      { label: '听个新的', keywords: ['新的', '换', '别的', '不要', '不'] },
+    ],
+  }
+  store.setPending({ kind: 'resume', seriesId: series.id, ask, at: Date.now() })
+  return {
+    ok: true,
+    menu: 'resume',
+    series: series.title,
+    seriesId: series.id,
+    image: series.cover,
+    text: lead,
+    say: lead + '要接着听，还是听个新的？',
+    ask: { q: ask.q, options: ask.options.map((option) => option.label) },
+  }
+}
+
+function askPick(store, offset = 0) {
+  const total = FIXED_SERIES.length
+  const startIndex = ((offset % total) + total) % total
+  const picks = [0, 1, 2].map((step) => FIXED_SERIES[(startIndex + step) % total])
+  const ask = {
+    q: '想听哪个故事呀？',
+    options: picks.map((series) => ({ label: series.title, keywords: [] })),
+  }
+  store.setPending({ kind: 'pick', ask, ids: picks.map((series) => series.id), at: Date.now() })
+  const names = picks.map((series) => series.title)
+  return {
+    ok: true,
+    menu: 'pick',
+    text: '想听哪个故事呀？',
+    say: '想听哪个故事呀？' + names[0] + '、' + names[1] + '，还是' + names[2] + '？',
+    ask: { q: ask.q, options: names },
+  }
+}
+
+function resume(store) {
+  const pending = store.pending() || {}
+  const series = SERIES_BY_ID[pending.seriesId || store.read().current]
+  if (!series) return askPick(store, 0)
+  const progress = store.progress(series.id)
+  if (!progress || progress.done) return askPick(store, 0)
+  const recap = progress.recap || series.chapters[progress.chapter]?.title || ''
+  store.clearPending()
+  const prefix = recap ? '我们上次讲到了——' + recap : '我们接着上次讲。'
+  return deliver(store, series, progress.chapter, progress.beat, { prefix })
 }
 
 // 主动提议自创故事：系列讲完、或者连着换了两个都不喜欢时。
@@ -221,9 +322,9 @@ export function planStoryTurn(text = '', { store = storyStore, memory = memorySt
   if (state.awaitingName) return tellStory({ text: said, store, memory })
 
   const action = decideStoryAction(said, state)
-  const storyish = /讲故事|讲个故事|讲一个|接着讲|继续讲|后来呢|然后呢|换个故事|再讲一个|我和奇奇|我的故事/.test(said)
+  const storyish = /讲故事|讲个故事|讲一个|接着讲|继续讲|继续上次|接着上次|上次讲到|后来呢|然后呢|换个故事|再讲一个|我和奇奇|我的故事/.test(said)
 
-  const deterministic = ['answer', 'skip', 'auto', 'offer-answer', 'offer-accept', 'offer-decline']
+  const deterministic = ['answer', 'skip', 'auto', 'offer-answer', 'offer-accept', 'offer-decline', 'resume-answer', 'resume', 'pick', 'pick-more', 'ask', 'pick-ask']
   if (deterministic.includes(action.type)) return tellStory({ text: said, store, memory })
   if (action.type === 'reask') {
     // 孩子说“我想听歌/画画”时别抢过来再问一遍；只有像在猜、或者没听懂时才由故事轮接管。
@@ -243,10 +344,12 @@ export function storyPromptHint(text = '') {
   try {
     const state = storyStore.read()
     if (state.awaitingName) return '孩子在说故事里的小朋友叫什么名字：本轮必须调用 tell_story，把这句话当代称。'
+    if (state.pending?.kind === 'resume') return '奇奇刚问要不要继续上次的故事：如果孩子在回答，必须调用 tell_story。'
+    if (state.pending?.kind === 'pick') return '奇奇刚问想听哪个故事：如果孩子在说故事名，必须调用 tell_story。'
     if (state.pending?.kind === 'offer') return '奇奇刚问要不要听一个你和我一起的故事：如果孩子在回答，必须调用 tell_story。'
     if (state.pending) return '上一轮奇奇问了故事里的问题：如果孩子在回答，必须调用 tell_story，把这句话当答案。'
     const said = String(text || '')
-    if (/讲(个|一个)?故事|讲故事|接着讲|继续讲|后来呢|然后呢|换个故事|再讲一个|我和奇奇|我的故事/.test(said)) {
+    if (/讲(个|一个)?故事|讲故事|接着讲|继续讲|继续上次|接着上次|后来呢|然后呢|换个故事|再讲一个|我和奇奇|我的故事/.test(said)) {
       return '孩子想听故事：本轮必须调用 tell_story，不要自己编故事。'
     }
   } catch {}
@@ -285,12 +388,34 @@ export function tellStory({ text = '', store = storyStore, memory = memoryStore 
     return start(store, nextSeries(store).id)
   }
 
+  if (action.type === 'ask') {
+    if (current && unfinished(store, current.id)) return askResume(store, current)
+    return askPick(store, 0)
+  }
+  if (action.type === 'resume-answer') {
+    if (action.option === '继续上次') return resume(store)
+    return askPick(store, 0)
+  }
+  if (action.type === 'resume') return resume(store)
+  if (action.type === 'pick') {
+    const pending = state.pending || {}
+    const index = (pending.ask.options || []).findIndex((option) => labelOf(option) === action.option)
+    const id = (pending.ids || [])[index]
+    return id ? start(store, id) : askPick(store, 0)
+  }
+  if (action.type === 'pick-more') {
+    const pending = state.pending || {}
+    const used = (pending.ids || []).length
+    return askPick(store, used)
+  }
+  if (action.type === 'pick-ask') return askPick(store, 0)
+
   if (action.type === 'answer') {
-    store.setRestarts(0)
     const pending = state.pending
     const series = SERIES_BY_ID[pending.series]
+    const ack = ACKS[(pending.chapter * 3 + pending.beat) % ACKS.length](action.option)
     return deliver(store, series, pending.chapter, pending.beat + 1, {
-      prefix: '你说' + action.option + '呀。',
+      prefix: ack,
       choice: action.option,
       choiceBeat: pending.beat,
     })
@@ -334,8 +459,12 @@ export function tellStory({ text = '', store = storyStore, memory = memoryStore 
   if (current && action.type === 'continue') {
     const progress = store.progress(current.id)
     if (progress.done) return offerPersonal(store, { finished: true, series: current.title, seriesId: current.id, image: current.cover })
-    return deliver(store, current, progress.chapter, progress.beat)
+    const recap = progress.recap || ''
+    store.clearPending()
+    return deliver(store, current, progress.chapter, progress.beat, {
+      prefix: recap ? '我们上次讲到了——' + recap : '',
+    })
   }
 
-  return start(store, FIXED_SERIES[0].id)
+  return askPick(store, 0)
 }

@@ -1066,8 +1066,9 @@ body[data-voice="thinking"] .voice-state::after { content: " · · ·"; animatio
 body[data-story-choices='1'] .voice-state { opacity: 0; }
 /* 出选项时把正文整体抬高，别让按钮压住最后一行 */
 body[data-story-choices='1'] .stage-inner { padding-bottom: 13vh; }
-/* 故事这一轮字多，正文要放得下问题 */
-body[data-story-choices='1'] .final-answer { max-height: min(7.6em, 38vh); }
+/* 故事这一轮字多：字号收一点、行数放开，别把最后的问题截掉 */
+body[data-story='1'] .final-answer { font-size: clamp(16px, 1.85vw, 25px); line-height: 1.45; max-height: min(9.4em, 46vh); }
+body[data-story-choices='1'] .final-answer { max-height: min(9.4em, 46vh); }
 
 /* ---- 底部常驻输入框：随时能打字，不用切到家长面板 ---- */
 .type-bar {

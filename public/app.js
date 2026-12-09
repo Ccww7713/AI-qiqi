@@ -63,6 +63,7 @@ const state = {
   turnFinished: false,
   speaking: false,
   pendingMusic: null,
+  storyChoice: null,
   connected: false,
   ws: null,
   capabilities: null,
@@ -544,6 +545,8 @@ function handleEvent(message) {
       assistant.fastPath = Boolean(message.fastPath)
       assistant.provider = message.provider || ''
       assistant.done = false
+      if (message.story) document.body.dataset.story = '1'
+      else delete document.body.dataset.story
       // 故事正文要直接看得见：音频没解锁时也能读，别只等字幕。
       if (state.muted || message.story) renderFinalAnswer(assistant.text)
       if (!els.drawer.hidden) renderDrawer()
@@ -583,7 +586,8 @@ function handleEvent(message) {
       showRest(message.until)
       break
     case 'story_choice':
-      renderStoryChoices(message)
+      // 先听完问题再出按钮，别一开始就把答案摆出来
+      scheduleStoryChoice(message)
       break
     case 'done':
       completeTurn()
@@ -687,6 +691,8 @@ function maybeAudioIdle() {
     return
   }
   if (audioBusy()) return
+  // 故事问题念完了，再把选项亮出来
+  revealStoryChoice()
   // 兜底：整轮结束、既没声音也没出过字幕（静音或 TTS 全挂）时，才把全文放上来。
   if (!state.captionActive && state.current) renderFinalAnswer(state.current.text)
   if (state.voiceMode === 'thinking' || state.voiceMode === 'speaking' || state.voiceMode === 'followup') {
@@ -772,9 +778,30 @@ function mediaTarget() {
   return ensureAssistant()
 }
 
+let storyChoiceTimer = 0
+
+// 问题念完之前先不亮按钮：有声音就等音频空闲，静音时按字数估一个阅读时长。
+function scheduleStoryChoice(message) {
+  state.storyChoice = message
+  clearTimeout(storyChoiceTimer)
+  const length = String(state.current?.text || '').length
+  // 按字数估一个“念完”的时间；真放声音时，音频一空闲会更早亮出来。
+  const delay = 900 + Math.min(24000, length * 70)
+  storyChoiceTimer = setTimeout(revealStoryChoice, delay)
+}
+
+function revealStoryChoice() {
+  const message = state.storyChoice
+  if (!message) return
+  state.storyChoice = null
+  clearTimeout(storyChoiceTimer)
+  storyChoiceTimer = 0
+  renderStoryChoices(message)
+}
+
 function renderStoryChoices(message) {
   if (!els.storyChoices) return
-  const options = Array.isArray(message.options) ? message.options.slice(0, 2) : []
+  const options = Array.isArray(message.options) ? message.options.slice(0, 3) : []
   if (!options.length) {
     clearStoryChoices()
     return
@@ -793,6 +820,9 @@ function renderStoryChoices(message) {
 }
 
 function clearStoryChoices() {
+  state.storyChoice = null
+  clearTimeout(storyChoiceTimer)
+  storyChoiceTimer = 0
   if (!els.storyChoices) return
   els.storyChoices.hidden = true
   els.storyChoices.innerHTML = ''

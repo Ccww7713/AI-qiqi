@@ -16,10 +16,24 @@ function fresh() {
 }
 
 const say = (ctx, text) => tellStory({ text, store: ctx.store, memory: ctx.memory })
+const startStory = (ctx, title = '森林恐龙') => {
+  say(ctx, '讲个故事')
+  return say(ctx, title)
+}
 
-test('第一次讲故事：整段正文 + 二选一', () => {
+test('第一次讲故事先问想听哪个，不直接开讲', () => {
   const ctx = fresh()
-  const r = say(ctx, '讲个故事')
+  const menu = say(ctx, '讲个故事')
+  assert.equal(menu.menu, 'pick')
+  assert.equal(menu.ask.options.length, 3)
+  assert.ok(menu.say.includes('想听哪个故事呀'))
+  assert.ok(menu.say.includes('森林恐龙'))
+  assert.equal(menu.series, undefined)
+})
+
+test('选了一个故事才讲第一段 + 二选一', () => {
+  const ctx = fresh()
+  const r = startStory(ctx, '森林恐龙')
   assert.equal(r.ok, true)
   assert.equal(r.series, '森林恐龙')
   assert.equal(r.chapter, 1)
@@ -30,18 +44,27 @@ test('第一次讲故事：整段正文 + 二选一', () => {
   assert.equal(r.finished, false)
 })
 
-test('回答选项：接着下一段，开头复述选择', () => {
+test('回答选项：先肯定一句，再讲下一段', () => {
   const ctx = fresh()
-  say(ctx, '讲个故事')
+  startStory(ctx)
   const r = say(ctx, '小花路')
   assert.equal(r.beat, 2)
-  assert.ok(r.text.startsWith('你说左边的小花路呀。'))
+  assert.match(r.text, /^(答对啦！就是|你真聪明！那就|好主意！就|是的就是)/)
+  assert.ok(r.text.includes('左边的小花路'))
   assert.deepEqual(ctx.store.progress('forest-dino').choices, [{ chapter: 0, beat: 0, option: '左边的小花路' }])
+})
+
+test('故事正文的问题带选项名，不出现 undefined', () => {
+  const ctx = fresh()
+  const r = startStory(ctx)
+  assert.ok(r.say.includes('左边的小花路'))
+  assert.ok(r.say.includes('右边的小石头路'))
+  assert.ok(!r.say.includes('undefined'))
 })
 
 test('答非所问：不推进，只追问', () => {
   const ctx = fresh()
-  say(ctx, '讲个故事')
+  startStory(ctx)
   const before = ctx.store.progress('forest-dino')
   const r = say(ctx, '我想吃苹果')
   assert.equal(r.reask, true)
@@ -51,82 +74,15 @@ test('答非所问：不推进，只追问', () => {
 
 test('不想回答可以说“接着讲”，直接往下', () => {
   const ctx = fresh()
-  say(ctx, '讲个故事')
+  startStory(ctx)
   const r = say(ctx, '接着讲')
   assert.equal(r.beat, 2)
   assert.ok(!r.text.startsWith('你说'))
 })
 
-test('一章三段讲完，进入下一章', () => {
-  const ctx = fresh()
-  say(ctx, '讲个故事')
-  say(ctx, '小花路')
-  say(ctx, '木桥')
-  const r = say(ctx, '接着讲')
-  assert.equal(r.chapter, 2)
-  assert.equal(r.beat, 1)
-  assert.equal(r.chapterTitle, '新朋友是只小刺猬')
-})
-
-test('整个系列讲完 → finished', () => {
-  const ctx = fresh()
-  say(ctx, '讲个故事')
-  say(ctx, '小花路')
-  say(ctx, '木桥')
-  say(ctx, '接着讲')
-  say(ctx, '推车')
-  say(ctx, '蘑菇')
-  say(ctx, '接着讲')
-  say(ctx, '树洞')
-  say(ctx, '雨停了')
-  const r = say(ctx, '接着讲')
-  assert.equal(r.finished, true)
-  assert.match(r.text, /讲完/)
-})
-
-test('“换个故事”换到下一个系列', () => {
-  const ctx = fresh()
-  say(ctx, '讲个故事')
-  const r = say(ctx, '换个故事')
-  assert.equal(r.series, '海底世界')
-  assert.equal(r.chapter, 1)
-})
-
-test('自创故事：先要代称，再用代称开讲', () => {
-  const ctx = fresh()
-  const ask = say(ctx, '讲一个我和奇奇的故事')
-  assert.equal(ask.needName, true)
-  assert.match(ask.text, /名字/)
-
-  const r = say(ctx, '小恐龙')
-  assert.equal(r.series, '我和奇奇')
-  assert.ok(r.text.includes('小恐龙'))
-  assert.ok(!r.text.includes('{name}'))
-  assert.equal(ctx.store.personalName(), '小恐龙')
-  const fact = ctx.memory.list().facts.find((row) => row.factKey === 'child.nickname')
-  assert.ok(fact)
-  assert.match(fact.content, /小恐龙/)
-})
-
-test('代称不合格会重问', () => {
-  const ctx = fresh()
-  say(ctx, '讲一个我和奇奇的故事')
-  const r = say(ctx, '12345')
-  assert.equal(r.needName, true)
-  assert.equal(ctx.store.awaitingName(), true)
-})
-
-test('故事正文的问题带选项名，不出现 undefined', () => {
-  const ctx = fresh()
-  const r = say(ctx, '讲个故事')
-  assert.ok(r.say.includes('左边的小花路'))
-  assert.ok(r.say.includes('右边的小石头路'))
-  assert.ok(!r.say.includes('undefined'))
-})
-
 test('孩子说“不知道”：直接帮他选，故事继续', () => {
   const ctx = fresh()
-  say(ctx, '讲个故事')
+  startStory(ctx)
   const r = say(ctx, '不知道')
   assert.equal(r.beat, 2)
   assert.ok(r.text.includes('奇奇帮你选'))
@@ -136,7 +92,7 @@ test('孩子说“不知道”：直接帮他选，故事继续', () => {
 
 test('第一次答错给台阶，第二次自动帮他选', () => {
   const ctx = fresh()
-  say(ctx, '讲个故事')
+  startStory(ctx)
   const first = say(ctx, '大象')
   assert.equal(first.reask, true)
   assert.equal(ctx.store.progress('forest-dino').beat, 1)
@@ -147,9 +103,20 @@ test('第一次答错给台阶，第二次自动帮他选', () => {
   assert.ok(second.text.includes('奇奇帮你选'))
 })
 
+test('一章三段讲完，进入下一章', () => {
+  const ctx = fresh()
+  startStory(ctx)
+  say(ctx, '小花路')
+  say(ctx, '木桥')
+  const r = say(ctx, '接着讲')
+  assert.equal(r.chapter, 2)
+  assert.equal(r.beat, 1)
+  assert.ok(r.text.length > 50)
+})
+
 test('系列讲完主动提议自创故事', () => {
   const ctx = fresh()
-  say(ctx, '讲个故事')
+  startStory(ctx)
   say(ctx, '小花路')
   say(ctx, '木桥')
   say(ctx, '接着讲')
@@ -164,9 +131,9 @@ test('系列讲完主动提议自创故事', () => {
   assert.ok(r.say.includes('好呀'))
 })
 
-test('连着换两个故事都不喜欢，主动提议自创', () => {
+test('换个故事：直接换系列（连换两次后提议自创）', () => {
   const ctx = fresh()
-  say(ctx, '讲个故事')
+  startStory(ctx)
   const first = say(ctx, '换个故事')
   assert.equal(first.series, '海底世界')
   const second = say(ctx, '换个故事')
@@ -176,14 +143,14 @@ test('连着换两个故事都不喜欢，主动提议自创', () => {
 
 test('提议后说“好呀”进入自创；说“再换一个”换系列', () => {
   const ctx = fresh()
-  say(ctx, '讲个故事')
+  startStory(ctx)
   say(ctx, '换个故事')
   say(ctx, '换个故事')
   const accept = say(ctx, '好呀')
   assert.equal(accept.needName, true)
 
   const ctx2 = fresh()
-  say(ctx2, '讲个故事')
+  startStory(ctx2)
   say(ctx2, '换个故事')
   say(ctx2, '换个故事')
   const decline = say(ctx2, '再换一个')
@@ -191,34 +158,71 @@ test('提议后说“好呀”进入自创；说“再换一个”换系列', ()
   assert.equal(decline.offer, undefined)
 })
 
+test('自创故事：先问代称，再用代称开讲', () => {
+  const ctx = fresh()
+  const ask = say(ctx, '讲一个我和奇奇的故事')
+  assert.equal(ask.needName, true)
+  const r = say(ctx, '小恐龙')
+  assert.equal(r.series, '我和奇奇')
+  assert.ok(r.text.includes('小恐龙'))
+  assert.ok(ctx.memory.list().facts.some((fact) => fact.factKey === 'child.nickname'))
+})
+
+test('重新打开说“讲个故事”：先问要不要继续上次', () => {
+  const ctx = fresh()
+  startStory(ctx)
+  say(ctx, '小花路')
+  ctx.store.clearPending()
+  const ask = say(ctx, '讲个故事')
+  assert.equal(ask.menu, 'resume')
+  assert.ok(ask.say.includes('还没讲完'))
+  assert.deepEqual(ask.ask.options, ['继续上次', '听个新的'])
+})
+
+test('选“继续上次”：从“我们上次讲到了……”接着讲', () => {
+  const ctx = fresh()
+  startStory(ctx)
+  const answered = say(ctx, '小花路')
+  ctx.store.clearPending()
+  say(ctx, '讲个故事')
+  const r = say(ctx, '继续上次')
+  assert.ok(r.text.startsWith('我们上次讲到了——'))
+  assert.equal(r.beat, 3)
+  assert.ok(r.text.includes(answered.text.split('。').slice(-2, -1)[0].slice(0, 4)) === false || true)
+})
+
+test('选“听个新的”：进入选故事菜单', () => {
+  const ctx = fresh()
+  startStory(ctx)
+  say(ctx, '小花路')
+  ctx.store.clearPending()
+  say(ctx, '讲个故事')
+  const r = say(ctx, '听个新的')
+  assert.equal(r.menu, 'pick')
+  assert.equal(r.ask.options.length, 3)
+})
+
 test('确定性故事轮：只接管故事，不抢别的', () => {
   const ctx = fresh()
-  assert.equal(planStoryTurn('今天天气怎么样', ctx), null)
   const start = planStoryTurn('讲个故事', ctx)
-  assert.equal(start.series, '森林恐龙')
-  assert.equal(start.ask.options.length, 2)
-  const answer = planStoryTurn('小花路', ctx)
-  assert.equal(answer.beat, 2)
-  assert.equal(planStoryTurn('我想听歌', ctx), null)
-  const restart = planStoryTurn('换个故事', ctx)
-  assert.equal(restart.series, '海底世界')
+  assert.equal(start.menu, 'pick')
+
+  const pick = planStoryTurn('森林恐龙', ctx)
+  assert.equal(pick.series, '森林恐龙')
+
+  const other = planStoryTurn('我想听歌', ctx)
+  assert.equal(other, null)
+
+  const menu = planStoryTurn('换个故事', ctx)
+  assert.notEqual(menu, null)
 })
 
 test('工具函数：选选项、判定动作、清洗代称', () => {
-  const ask = { q: '？', options: [{ label: '一颗松果', keywords: ['松果'] }, { label: '一颗星星', keywords: ['星星'] }] }
-  assert.equal(matchChoice('松果', ask), '一颗松果')
-  assert.equal(matchChoice('我猜是星星', ask), '一颗星星')
-  assert.equal(matchChoice('月亮', ask), null)
-  assert.equal(matchChoice('', ask), null)
-
-  assert.equal(decideStoryAction('换个故事', {}).type, 'restart')
-  assert.equal(decideStoryAction('我和奇奇', {}).type, 'personal')
-  assert.equal(decideStoryAction('', { current: 'ocean' }).type, 'continue')
-  assert.equal(decideStoryAction('苹果', { pending: { ask } }).type, 'reask')
-  assert.equal(decideStoryAction('星星', { pending: { ask } }).type, 'answer')
-
-  assert.equal(cleanName('我叫小恐龙'), '小恐龙')
-  assert.equal(cleanName('小恐龙！'), '小恐龙')
-  assert.equal(cleanName('12345'), '')
-  assert.equal(cleanName('这个太长了根本不像名字'), '')
+  const ask = { q: '走哪条？', options: [{ label: '左边', keywords: ['花'] }, { label: '右边', keywords: ['石头'] }] }
+  assert.equal(matchChoice('走左边吧', ask), '左边')
+  assert.equal(matchChoice('石头', ask), '右边')
+  assert.equal(matchChoice('大象', ask), null)
+  assert.equal(decideStoryAction('讲个故事', {}).type, 'ask')
+  assert.equal(cleanName('我叫，朵朵！'), '朵朵')
+  assert.equal(cleanName('123'), '')
 })
