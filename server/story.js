@@ -14,6 +14,8 @@ const WANT_STORY = /讲(个|一个)?故事|讲故事|想听故事|听个故事|�
 const STOP_STORY = /不(想|要)?听(这个|那个)?故事|不想听故事|不听故事|别(讲|说)故事|不要讲(故事)?|不讲了|停(一下|下)?故事|停止讲故事|不想说故事/
 // 含糊的（不听了/别说了）：只有故事正在进行时才算退出故事，别抢音乐的停。
 const STOP_SOFT = /不想听了|不听了|别说了/
+// 暂停：先收个尾，下次接着讲；和“不想听了”不是一回事。
+const PAUSE_STORY = /等(一)?会(儿)?再讲|待(一)?会(儿)?再讲|一会儿再讲|等(一)?会(儿)?(再)?讲|先不讲了|先停一下|暂停|休息一下|晚点再讲|回头再讲|下次再讲|等会儿说|待会儿说/
 const CONTINUE = /继续|接着|后来|然后|下面呢|再往下|还讲|讲(个|一个)?故事/
 // 这几类话一出现，说明孩子想聊别的，故事状态要先让开。
 const GAME = /游戏|捉迷藏|积木|拼图|玩(一)?会|玩个/
@@ -47,6 +49,7 @@ export function decideStoryAction(text, state = {}) {
   const said = String(text || '').trim()
   const pending = state.pending || null
 
+  if (PAUSE_STORY.test(said)) return { type: 'pause-story' }
   if (STOP_STORY.test(said)) return { type: 'stop-story' }
   if ((pending || state.current) && STOP_SOFT.test(said)) return { type: 'stop-story' }
 
@@ -179,6 +182,7 @@ function deliver(store, series, chapter, beat, { prefix = '', choice = '', choic
   const body = String(item.text).replace(/\{name\}/g, name)
   const text = (prefix || '') + body
   const next = nextPosition(series, chapter, beat)
+  store.setPaused(false)
 
   const previous = store.progress(series.id)
   const choices = Array.isArray(previous.choices) ? previous.choices.slice() : []
@@ -216,7 +220,10 @@ function unfinished(store, seriesId) {
 function askResume(store, series) {
   const progress = store.progress(series.id)
   const recap = progress.recap || ''
-  const lead = '上次的《' + series.title + '》还没讲完。' + (recap ? '我们讲到了' + recap : '')
+  const paused = store.paused()
+  const lead = paused
+    ? '《' + series.title + '》还在等你呢。' + (recap ? '刚才讲到' + recap : '')
+    : '上次的《' + series.title + '》还没讲完。' + (recap ? '我们讲到了' + recap : '')
   const ask = {
     q: '上次的《' + series.title + '》还没讲完，要接着听吗？',
     options: [
@@ -263,8 +270,11 @@ function resume(store) {
   const progress = store.progress(series.id)
   if (!progress || progress.done) return askPick(store, 0)
   const recap = progress.recap || series.chapters[progress.chapter]?.title || ''
+  const paused = store.paused()
   store.clearPending()
-  const prefix = recap ? '我们上次讲到了——' + recap : '我们接着上次讲。'
+  const prefix = paused
+    ? '我们回来啦。' + (recap ? '上次讲到' + recap : '') + '接着讲——'
+    : (recap ? '我们上次讲到了——' + recap : '我们接着上次讲。')
   return deliver(store, series, progress.chapter, progress.beat, { prefix })
 }
 
@@ -352,7 +362,7 @@ export function planStoryTurn(text = '', { store = storyStore, memory = memorySt
     tellStory({ text: said, store, memory })
     return null
   }
-  if (action.type === 'stop-story') return tellStory({ text: said, store, memory })
+  if (action.type === 'stop-story' || action.type === 'pause-story') return tellStory({ text: said, store, memory })
 
   const deterministic = ['answer', 'skip', 'auto', 'offer-answer', 'offer-accept', 'offer-decline', 'resume-answer', 'resume', 'pick', 'pick-more', 'ask', 'pick-ask']
   if (deterministic.includes(action.type)) return tellStory({ text: said, store, memory })
@@ -396,8 +406,17 @@ export function tellStory({ text = '', store = storyStore, memory = memoryStore 
   const action = decideStoryAction(said, state)
   const current = state.current ? SERIES_BY_ID[state.current] : null
 
+  if (action.type === 'pause-story') {
+    store.clearPending()
+    store.setPaused(Boolean(current))
+    const text = current
+      ? '好呀，那我们等会儿再讲。《' + current.title + '》先停在这儿，下次接着讲。'
+      : '好呀，想听的时候再叫奇奇。'
+    return { ok: true, paused: true, text, say: text }
+  }
   if (action.type === 'stop-story') {
     store.clearPending()
+    store.setPaused(false)
     return {
       ok: true,
       exitStory: true,
@@ -504,9 +523,12 @@ export function tellStory({ text = '', store = storyStore, memory = memoryStore 
     const progress = store.progress(current.id)
     if (progress.done) return offerPersonal(store, { finished: true, series: current.title, seriesId: current.id, image: current.cover })
     const recap = progress.recap || ''
+    const paused = store.paused()
     store.clearPending()
     return deliver(store, current, progress.chapter, progress.beat, {
-      prefix: recap ? '我们上次讲到了——' + recap : '',
+      prefix: paused
+        ? '我们回来啦。' + (recap ? '上次讲到' + recap : '') + '接着讲——'
+        : (recap ? '我们上次讲到了——' + recap : ''),
     })
   }
 

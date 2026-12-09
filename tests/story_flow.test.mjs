@@ -217,6 +217,45 @@ test('确定性故事轮：只接管故事，不抢别的', () => {
   assert.notEqual(menu, null)
 })
 
+test('说“等会儿再讲”：收个尾，下次再续', () => {
+  const ctx = fresh()
+  startStory(ctx)
+  say(ctx, '小花路')
+  const r = say(ctx, '等会儿再讲')
+  assert.equal(r.paused, true)
+  assert.ok(r.text.includes('等会儿再讲'))
+  assert.ok(r.text.includes('森林恐龙'))
+  assert.equal(ctx.store.pending(), null)
+  assert.equal(ctx.store.paused(), true)
+  // 暂停后聊别的，不会被故事吞掉
+  assert.equal(planStoryTurn('我们玩个游戏吧', ctx), null)
+})
+
+test('暂停后再打开：说“还在等你”，接着说“我们回来啦”', () => {
+  const ctx = fresh()
+  startStory(ctx)
+  say(ctx, '小花路')
+  say(ctx, '等会儿再讲')
+  const ask = say(ctx, '讲个故事')
+  assert.equal(ask.menu, 'resume')
+  assert.ok(ask.say.includes('还在等你'))
+
+  const r = say(ctx, '继续上次')
+  assert.ok(r.text.startsWith('我们回来啦。'))
+  assert.ok(r.text.includes('上次讲到'))
+  assert.equal(ctx.store.paused(), false)
+})
+
+test('“先不讲了”算暂停，“不想听故事了”才算结束', () => {
+  const ctx = fresh()
+  startStory(ctx)
+  assert.equal(say(ctx, '先不讲了').paused, true)
+
+  const ctx2 = fresh()
+  startStory(ctx2)
+  assert.equal(say(ctx2, '不想听故事了').exitStory, true)
+})
+
 test('没在讲故事时说“不想听故事了”也能好好回一句', () => {
   const ctx = fresh()
   const r = say(ctx, '不想听故事了')

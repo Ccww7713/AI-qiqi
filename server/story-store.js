@@ -6,7 +6,7 @@ import { DATA_DIR } from './config.js'
 
 export const STORY_FILE = join(DATA_DIR, 'stories.json')
 
-const empty = () => ({ version: 1, updatedAt: '', current: '', series: {}, pending: null, awaitingName: false, personalName: '', restarts: 0 })
+const empty = () => ({ version: 1, updatedAt: '', current: '', series: {}, pending: null, awaitingName: false, personalName: '', restarts: 0, paused: false })
 
 export function createStoryStore(file = STORY_FILE) {
   function read() {
@@ -21,6 +21,7 @@ export function createStoryStore(file = STORY_FILE) {
         awaitingName: Boolean(data.awaitingName),
         personalName: String(data.personalName || ''),
         restarts: Number(data.restarts) || 0,
+        paused: Boolean(data.paused),
       }
     } catch {
       return empty()
@@ -82,6 +83,14 @@ export function createStoryStore(file = STORY_FILE) {
     },
     restarts() {
       return read().restarts
+    },
+    paused() {
+      return read().paused
+    },
+    setPaused(value) {
+      const data = read()
+      data.paused = Boolean(value)
+      write(data)
     },
     setRestarts(value) {
       const data = read()
