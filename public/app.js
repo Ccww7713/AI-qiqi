@@ -64,6 +64,8 @@ const state = {
   speaking: false,
   pendingMusic: null,
   storyChoice: null,
+  awake: false,
+  toolBusy: false,
   connected: false,
   ws: null,
   capabilities: null,
@@ -225,18 +227,6 @@ function handleVoiceState(mode) {
   if (mode !== 'listening' && mode !== 'followup') state.micPartialSeen = false
   updateMicStatus()
   syncAvatar()
-  const labels = {
-    waking: '说「你好，奇奇」叫醒我',
-    listening: '我在听，说完等两秒',
-    thinking: '奇奇在想…',
-    speaking: '奇奇在说…说「你好，奇奇」可以叫停',
-    followup: '我在，你接着说',
-    sleeping: '已休眠',
-    resting: '休息一下',
-    error: '麦克风需要检查',
-    idle: '',
-  }
-  if (els.voiceState) els.voiceState.textContent = labels[mode] || ''
   if (mode === 'error') {
     showMicPrompt('麦克风没打开，奇奇听不见')
   }
@@ -250,6 +240,7 @@ function handleWake() {
     state.lastFinal = WAKE_REPLY
   }
   state.sleeping = false
+  state.awake = true
   els.sleepOverlay.hidden = true
   renderStageMedia()
   syncAvatar()
@@ -431,6 +422,32 @@ function syncAvatar() {
   if (document.body.dataset.avatar !== next) document.body.dataset.avatar = next
   if (next === 'speaking') startMouthLoop()
   else stopMouthLoop()
+  renderHint()
+}
+
+// 底部提示只跟"当前真实状态"走：睡/休息/想/说/听/待机，不再由某个模块单独写死。
+function renderHint() {
+  if (!els.voiceState) return
+  const resting = state.restUntil > now()
+  let text = ''
+  if (state.sleeping) text = '已休眠'
+  else if (resting) text = '休息一下'
+  else if (state.toolBusy) text = '奇奇在找东西…'
+  else if (state.voiceMode === 'thinking' || (state.turnActive && !state.speaking)) text = '奇奇在想…'
+  else if (state.speaking && (audioBusy() || tts.busy)) text = '奇奇在说…说「你好，奇奇」可以叫停'
+  else if (state.voiceMode === 'listening' || state.voiceMode === 'followup') text = '我在听，说完等两秒'
+  else if (state.awake) text = '我在，你接着说'
+  else text = '说「你好，奇奇」叫醒我'
+  els.voiceState.textContent = text
+
+  const locked = state.sleeping || resting
+  if (els.typeInput) {
+    els.typeInput.disabled = locked
+    els.typeInput.placeholder = locked ? '奇奇睡着啦，长按月亮叫醒' : '给奇奇打字，按回车发送'
+  }
+  if (els.typeSend) els.typeSend.disabled = locked
+  document.body.dataset.sleeping = state.sleeping ? '1' : ''
+  document.body.dataset.resting = resting ? '1' : ''
 }
 
 function startMouthLoop() {
@@ -518,11 +535,9 @@ function handleEvent(message) {
       break
     }
     case 'state':
-      if (message.phase === 'thinking' && state.voiceMode !== 'thinking') {
-        // The server is thinking; keep the stage quiet.
-      }
-      if (message.phase === 'tool' && els.voiceState) els.voiceState.textContent = '奇奇在找东西…'
+      state.toolBusy = message.phase === 'tool'
       if (message.phase === 'idle') state.bargedIn = false
+      syncAvatar()
       break
     case 'react': {
       const assistant = ensureAssistant()
@@ -726,7 +741,10 @@ function updateMemoryHint() {
 function sendUserText(text) {
   const value = String(text || '').trim().slice(0, 300)
   if (!value) return
-  if (state.sleeping) return
+  if (state.sleeping) {
+    showToast('奇奇睡着啦，长按月亮叫醒它')
+    return
+  }
   if (state.restUntil > now()) {
     showToast('奇奇在休息，等一会儿再聊吧')
     return
@@ -738,6 +756,8 @@ function sendUserText(text) {
     return
   }
   try { audio.ensure() } catch {}
+  state.awake = true
+  renderHint()
   clearWakeAck()
   tts.stop()
   audio.stop()
@@ -1451,6 +1471,7 @@ function applyVolume() {
   if (els.muteBtn) {
     els.muteBtn.classList.toggle('muted', state.muted)
     els.muteBtn.setAttribute('aria-label', state.muted ? '取消静音' : '静音')
+    els.muteBtn.setAttribute('aria-pressed', state.muted ? 'true' : 'false')
     els.muteBtn.title = state.muted ? '取消静音' : '静音'
     const slash = els.muteBtn.querySelector('.mute-slash')
     const wave = els.muteBtn.querySelector('.sound-wave')
@@ -1660,6 +1681,12 @@ async function autoStart() {
 }
 
 function openParent() {
+  // 家长在看设置时先把声音收住，别在弹层后面继续讲；关掉不自动续播
+  tts.stop()
+  audio.stop()
+  state.speaking = false
+  if (state.voiceMode === 'speaking') { try { voice.onAudioIdle() } catch {} }
+  syncAvatar()
   els.ageSelect.value = state.ageBand || '3-5'
   els.cityInput.value = state.city || ''
   els.voiceSelect.value = state.voice
@@ -1750,6 +1777,7 @@ function showRest(until) {
 function doSleep() {
   if (state.sleeping) return
   state.sleeping = true
+  state.awake = false
   state.turnActive = false
   state.turnFinished = true
   voice.sleep()
@@ -1763,13 +1791,13 @@ function doSleep() {
   els.sleepOverlay.hidden = false
   hideMicPrompt()
   hideMicHelp()
-  if (els.voiceState) els.voiceState.textContent = '已休眠'
   syncAvatar()
   applyTheme()
 }
 
 async function doWake() {
   state.sleeping = false
+  state.awake = true
   els.sleepOverlay.hidden = true
   renderStageMedia()
   syncAvatar()
@@ -1843,11 +1871,13 @@ function bindLongPress(element, onLong, onClick, duration = 1200, holdLabel = ''
 
 function openDrawer() {
   els.drawer.hidden = false
+  document.body.dataset.drawer = '1'
   renderDrawer()
 }
 
 function closeDrawer() {
   els.drawer.hidden = true
+  delete document.body.dataset.drawer
 }
 
 function bindEvents() {
@@ -2028,6 +2058,9 @@ function exposeDebug() {
     doSleep,
     doWake,
     sendUserText,
+    setVoiceMode(mode) { handleVoiceState(mode) },
+    setAwake(value) { state.awake = Boolean(value); renderHint() },
+    renderHint,
     renderDrawer,
     renderStageMedia,
     openViewer,

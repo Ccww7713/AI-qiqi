@@ -30,7 +30,7 @@
         <div class="volume" id="volume" data-level="4" aria-label="音量">
           <span class="volume-bars" id="volume-bars"><i></i><i></i><i></i><i></i><i></i></span>
         </div>
-        <button id="mute-btn" class="top-btn" type="button" aria-label="静音" title="静音">
+        <button id="mute-btn" class="top-btn" type="button" aria-label="静音" aria-pressed="false" title="静音">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor"/><path class="sound-wave" d="M16 8.5c1.2 1 1.2 6 0 7" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/><path class="mute-slash" d="M16 8l5 8M21 8l-5 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" style="display:none"/></svg>
         </button>
         <button id="sleep-btn" class="top-btn" type="button" aria-label="长按休眠" title="长按休眠">
@@ -305,12 +305,12 @@
       <div class="viewer-body" id="viewer-body"></div>
     </div>
 
-    <div class="hold-hint" id="hold-hint" role="status" hidden>
+    <div class="hold-hint" id="hold-hint" role="status" aria-live="polite" hidden>
       <span id="hold-hint-text">按住不放</span>
       <span class="hold-bar" id="hold-hint-bar"><i></i></span>
     </div>
 
-    <div id="toast" class="toast" hidden></div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   </div>
   <script type="module" src="/app.js"></script>
 </body>

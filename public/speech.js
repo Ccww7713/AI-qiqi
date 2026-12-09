@@ -123,8 +123,8 @@ export class TtsQueue {
   }
 
   setMuted(value) {
+    // 静音只压输出，不清队列：让当前句静默播完，onIdle 才能把“说话中”复位。
     this.muted = Boolean(value)
-    if (this.muted) this.stop()
   }
 }
 

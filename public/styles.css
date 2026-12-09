@@ -925,9 +925,10 @@ body[data-voice="thinking"] .voice-state::after { content: " · · ·"; animatio
 /* ---- 长按提示：按住 3 秒才进家长设置，中间要看得见进度 ---- */
 .hold-hint {
   position: fixed;
-  top: calc(var(--bar-h) + 14px);
-  left: 50%;
-  transform: translateX(-50%);
+  top: calc(var(--bar-h) + 6px);
+  left: 16px;
+  transform: none;
+  transform-origin: top left;
   z-index: 31;
   display: flex;
   flex-direction: column;
@@ -944,6 +945,20 @@ body[data-voice="thinking"] .voice-state::after { content: " · · ·"; animatio
   animation: pop 0.16s ease both;
 }
 .hold-hint[hidden] { display: none; }
+/* 提示卡的小尾巴指向左上角的家长入口 */
+.hold-hint::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 30px;
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  border-left: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+  transform: rotate(45deg);
+  border-radius: 3px 0 0 0;
+}
 .hold-bar {
   display: block;
   width: 100%;
@@ -1118,6 +1133,14 @@ body[data-story-choices='1'] .final-answer { max-height: min(9.4em, 46vh); }
 /* 给输入框让位：提示、吐司、故事按钮都往上挪 */
 .voice-state { margin-bottom: 64px; }
 .toast { bottom: 96px; }
+/* 出故事选项时 toast 再往上让一层，别压住按钮 */
+body[data-story-choices='1'] .toast { bottom: 168px; }
+/* 抽屉打开时把故事按钮让开（按钮状态还在，关掉抽屉就回来） */
+body[data-drawer='1'] .story-choices { visibility: hidden; }
+/* 睡着/休息时输入框不可用 */
+.type-input:disabled { opacity: 0.55; cursor: not-allowed; }
+.type-send:disabled { opacity: 0.45; cursor: not-allowed; }
+body[data-sleeping='1'] .story-choices { display: none; }
 .story-choices { bottom: 88px; }
 body[data-story-choices='1'] .stage-inner { padding-bottom: 21vh; }
 /* 出选项时图片别再撑出格子压住字幕 */
