@@ -310,8 +310,8 @@
 - `scripts/import_qiqi_assets.py`：角色素材流水线（去白底 → 对齐 → 嘴部补丁 → WebP）。
 - `vendor/ws`：WebSocket 库；`vendor/meting`：`@eldment/meting-agent@2026.11.22` 独立安装（pnpm）。
 - `data/logs/app.log`：JSON 行日志；`data/media/`：生成图片与视频。
-- `docs/`：预览图、`avatar-preview.html`、本交接单。
-- `tests/`：15 个单元测试 + 若干需要服务的探针（`.tmp/` 里是 CDP 探针）。
+- `docs/`：预览图、`avatar-preview.html`、本交接单；**当前真实运行架构见 `docs/ARCHITECTURE-LIVE.md`**（`ARCHITECTURE-v2.md` 只是规划）。
+- `tests/`：22 个单元测试 + `hmi_audit.mjs` + `ui_eval.mjs`（需要服务的 CDP 评测）。
 
 ---
 

@@ -3,6 +3,8 @@
 一个跑在浏览器里的儿童 AI 语音陪伴 MVP：说一声 **「你好，奇奇」** 唤醒，本地 VAD 判断说完后静音 2 秒自动发送，奇奇用 DeepSeek V4.1 Flash 以 ReAct 方式思考，按需调用生图、联网、音乐、异步视频和车机占位工具，再用**小男孩音色**的豆包 TTS 说出来。界面是车载横屏形态：Q 版奇奇居中、白天森林/夜晚星空自动切换、只有当前 Final Answer、右侧对话记录。
 
 > 换窗口接手 / 交接现状：先读 [`docs/HANDOFF.md`](docs/HANDOFF.md)（含 30 秒自检、文件地图、已知问题与待办）。
+>
+> 想先弄清“现在到底怎么跑的”：看 [`docs/ARCHITECTURE-LIVE.md`](docs/ARCHITECTURE-LIVE.md)（当前真实架构；`ARCHITECTURE-v2.md` 只是规划）。
 
 ![奇奇车载界面预览（白天森林）](docs/preview.png)
 
