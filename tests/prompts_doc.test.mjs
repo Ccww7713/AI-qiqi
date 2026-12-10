@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { SAFETY, PERSONA, RULES, STORY, FORMAT, TOOLS, EXAMPLES, buildSystemPrompt } from '../server/prompts.js'
 
-const doc = readFileSync(new URL('../PROMPTS.md', import.meta.url), 'utf8')
+// Git 在 Windows 上会把文档 checkout 成 CRLF，而代码里的段落用 LF 拼接。
+// 比较前统一成 LF，避免「内容没变、测试却红」。
+const doc = readFileSync(new URL('../PROMPTS.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n')
 
 test('PROMPTS.md 与 prompts.js 逐字一致（七个段落）', () => {
   const sections = { SAFETY, PERSONA, RULES, STORY, FORMAT, TOOLS, EXAMPLES }
