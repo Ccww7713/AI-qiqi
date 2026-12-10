@@ -166,6 +166,16 @@ async function runReact(session, text, sendFn, signal, memory = []) {
       }
       if (result?.track && action.name === 'play_music') {
         send(sendFn, { type: 'media', kind: 'music', track: result.track, provider: result.provider, degraded: Boolean(result.degraded) })
+        // 点到真歌：用固定衔接模板收尾，别让模型再自由发挥；音乐会在模板念完后开始。
+        if (result.track.url) {
+          const title = String(result.track.title || '').trim()
+          const intro = '找到啦' + (title ? '，《' + title + '》。' : '。') + '一起来听吧。'
+          finalText = intro
+          send(sendFn, { type: 'assistant_delta', text: intro })
+          emitter.push(intro)
+          log('music_intro', { title })
+          break
+        }
       }
       if (result?.animation && action.name === 'make_video') {
         send(sendFn, { type: 'video_failed', provider: result.provider, message: result.message || '动画迷路了', fallback: 'mascot-dance' })

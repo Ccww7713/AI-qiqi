@@ -1,10 +1,12 @@
 // 判断这条媒体要不要占用"回答区"（右侧大面板）。
 // 图片总是要；视频只有真的生成好了（ready）才进面板，
 // 生成中/失败仍然用小卡片，别让一块空地占着舞台。
+// 音乐有播放器（大唱机 + 标题 + 暂停键），也进面板。
 export function isVisualAnswer(media) {
   if (!media) return false
   if (media.kind === 'image') return true
   if (media.kind === 'video') return media.status === 'ready'
+  if (media.kind === 'music') return Boolean(media.track)
   return false
 }
 
@@ -31,9 +33,11 @@ export function answerLayout(media) {
   const list = Array.isArray(media) ? media : []
   const items = galleryItems(list)
   const pending = list.find(isPendingImage) || null
+  const player = list.slice().reverse().find((item) => item && item.kind === 'music' && item.track) || null
   return {
-    layout: items.length || pending ? 'visual' : '',
+    layout: items.length || pending || player ? 'visual' : '',
     items,
     pending,
+    player,
   }
 }

@@ -31,7 +31,7 @@ export function matchWake(text) {
 // 播放中"直接叫停"：不用唤醒词，但只认这些明确说法。
 // 词表窄、门限高，是为了不被 TTS 回声和路噪误触。
 const STOP_PATTERNS = [
-  /^(?:奇奇)?(停|停一停|停一下|停下来|停下|别讲了|别说了|不要讲了|不要说了|不要讲|别讲|不讲了|我?不想听|不听了|别唱了|够了)/,
+  /^(?:奇奇)?(停|停一停|停一下|停下来|停下|暂停|别讲了|别说了|不要讲了|不要说了|不要讲|别讲|不讲了|我?不想听|不听了|别唱了|别放了|关掉|够了)/,
   /(不想听故事|不要讲故事|不想听这个)/,
 ]
 
@@ -39,6 +39,19 @@ export function matchStop(text) {
   const value = normalizeWakeText(text)
   if (!value) return false
   return STOP_PATTERNS.some((pattern) => pattern.test(value))
+}
+
+// 播放中除了"停"，还包括"换一首/玩游戏/讲故事"这类切换意图：
+// 先暂停当前内容，再由上层问孩子想干嘛，别让歌一直放下去。
+const INTERRUPT_PATTERNS = [
+  ...STOP_PATTERNS,
+  /^(?:奇奇)?(换一首|换歌|下一首|再换一首|换一个歌|玩游戏|讲故事|听故事|睡觉|不听了|不想听)/,
+]
+
+export function matchInterrupt(text) {
+  const value = normalizeWakeText(text)
+  if (!value) return false
+  return INTERRUPT_PATTERNS.some((pattern) => pattern.test(value))
 }
 
 export function isWakeOnly(text) {
@@ -517,10 +530,10 @@ export class VoiceController {
   handleWakePartial(value) {
     if (this.wakeDetected) return
     // 播放中先看"叫停"：孩子说「停一下/我不想听了」不用唤醒词。
-    if (this.mode === 'speaking' && matchStop(value)) {
+    if (this.mode === 'speaking' && matchInterrupt(value)) {
       this.stopBarged = true
       this.wakeDetected = true
-      this.enterBarge({ phrase: value, stop: true })
+      this.enterBarge({ phrase: value, stop: true, interrupt: true })
       return
     }
     const match = matchWake(value)
@@ -555,7 +568,7 @@ export class VoiceController {
     this.vad.reset()
     this.emit()
     try {
-      this.onBarge({ phrase: match?.phrase || '', after: match?.after || '', stop: Boolean(match?.stop) })
+      this.onBarge({ phrase: match?.phrase || '', after: match?.after || '', stop: Boolean(match?.stop), interrupt: Boolean(match?.interrupt) })
     } catch {}
   }
 
@@ -612,10 +625,10 @@ export class VoiceController {
         this.clearFinalTimer()
         const value = normalizeAsr(text || this.partialText)
         if (this.mode === 'speaking' && !this.wakeDetected) {
-          if (matchStop(value)) {
+          if (matchInterrupt(value)) {
             this.stopBarged = true
             this.wakeDetected = true
-            this.enterBarge({ phrase: value, stop: true })
+            this.enterBarge({ phrase: value, stop: true, interrupt: true })
             return
           }
           const late = matchWake(value)

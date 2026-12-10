@@ -206,10 +206,13 @@ export class AudioEngine {
     el.volume = this.volume
     this.musicEl = el
     this.idleNotified = false
-    el.onended = () => { this.musicEl = null; this.maybeIdle() }
+    el.onplay = () => { if (typeof this.onMusicChange === 'function') this.onMusicChange('play') }
+    el.onpause = () => { if (typeof this.onMusicChange === 'function') this.onMusicChange('pause') }
+    el.onended = () => { this.musicEl = null; if (typeof this.onMusicChange === 'function') this.onMusicChange('ended'); this.maybeIdle() }
     el.onerror = () => {
       const error = el.error
       this.musicEl = null
+      if (typeof this.onMusicChange === 'function') this.onMusicChange('error')
       if (typeof this.onMusicError === 'function') this.onMusicError(error)
       this.maybeIdle()
     }

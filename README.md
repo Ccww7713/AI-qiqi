@@ -210,6 +210,9 @@ mic-status.js    麦克风四态判定（纯函数）
 # 唤醒词剥离
 & "<node.exe>" tests/wake.test.mjs
 
+# 音乐 UI 评测（服务在跑 + 同一个远程调试 Edge；19 条断言）
+& "<node.exe>" scripts/eval-music.mjs
+
 # 故事 UI 评测（服务在跑 + 一个开了远程调试的 Edge）
 # 1) 启动 Edge：
 #    msedge --headless=new --remote-debugging-port=9333 --autoplay-policy=no-user-gesture-required http://127.0.0.1:5288/

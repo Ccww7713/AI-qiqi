@@ -177,6 +177,17 @@ const audio = new AudioEngine()
 audio.setVolume(state.volume / 100)
 audio.setMuted(state.muted)
 audio.onIdle = () => { maybeAudioIdle(); syncAvatar() }
+audio.onMusicChange = (type) => {
+  if (type === 'ended') {
+    state.musicEnded = true
+    try { voice.onAudioIdle() } catch {}
+  }
+  if (type === 'error') { state.musicError = true; state.musicPaused = true }
+  if (type === 'play') { state.musicEnded = false; state.musicPaused = false; state.musicError = false }
+  if (type === 'pause') state.musicPaused = true
+  renderStageMedia()
+  syncAvatar()
+}
 audio.onMusicError = (error, kind) => {
   if (kind === 'blocked') return
   showToast('这首歌放不出来，换一首好不好？')
@@ -372,6 +383,24 @@ function haltPlayback() {
 // 播放中叫停：喊「你好，奇奇」是把话筒交给孩子；
 // 说「停一下 / 我不想听了」是直接收尾，不用唤醒词，也不等一轮模型。
 function handleBarge(info = {}) {
+  const el = audio.musicEl
+  const musicAlive = Boolean(el && !el.paused)
+  // 音乐正在放：叫停/换一首/想玩别的，都先暂停音乐，再问孩子想干嘛。
+  if (musicAlive && (info.stop || info.interrupt)) {
+    // 注意：tts.stop() 会连带 audio.stop() 把音乐也停掉，这里不能调
+    try { el.pause() } catch {}
+    state.musicPaused = true
+    state.speaking = false
+    state.turnActive = false
+    state.turnFinished = true
+    state.bargedIn = false
+    // 这次探测已经用完了：关掉 ASR，别让它的 final 再触发一次打断
+    try { voice.closeAsr() } catch {}
+    renderStageMedia()
+    syncAvatar()
+    askAfterMusicPause()
+    return
+  }
   tts.stop()
   audio.stop()
   state.pendingMusic = null
@@ -380,7 +409,7 @@ function handleBarge(info = {}) {
   state.turnFinished = true
   syncAvatar()
   try { wsSend({ type: 'interrupt' }) } catch {}
-  if (info.stop) {
+  if (info.stop || info.interrupt) {
     state.bargedIn = false
     showToast('好，奇奇停下')
     handleCommand(String(info.phrase || '停一下'))
@@ -390,10 +419,25 @@ function handleBarge(info = {}) {
   showToast('奇奇在听')
 }
 
+const RESUME_MUSIC = /^(继续|继续听|接着听|接着放|继续放|放吧|接着来)/
+const NEXT_MUSIC = /^(换一首|换首歌|换歌|下一首|再来一首|换一个)/
+
 function handleCommand(text) {
   const value = String(text || '').trim()
   // 奇奇自己刚说的「我在呀」被外放收回来时，别当成孩子又说了话
   if (wakeAckAt && isWakeEcho(value, now() - wakeAckAt)) return
+  // 音乐暂停着：说「继续」直接接着放；说「换一首」先问歌名，不炸一轮模型
+  if (state.musicPaused && audio.musicEl) {
+    if (RESUME_MUSIC.test(value)) {
+      toggleMusic()
+      renderCaption('继续听')
+      return
+    }
+    if (NEXT_MUSIC.test(value)) {
+      sayLocal('想听什么歌？说个歌名就行。')
+      return
+    }
+  }
   if (STOP_RE.test(value)) {
     haltPlayback()
     return
@@ -697,6 +741,11 @@ function completeTurn() {
 
 function audioBusy() {
   if (state.pendingMusic) return true
+  return audioBusyExceptPending()
+}
+
+// 只算"真的在响"的音频，不算还没开始放的歌——判断音乐能不能开播时用。
+function audioBusyExceptPending() {
   if (audio.sources && audio.sources.size) return true
   if (audio.musicEl && !audio.musicEl.paused) return true
   if (audio.musicNodes && audio.musicNodes.length) return true
@@ -708,6 +757,8 @@ function maybeAudioIdle() {
   if (!state.turnFinished || state.turnActive) return
   if (state.sleeping) return
   if (tts.busy) return
+  // 衔接话术还在响就先别放歌，等最后一句真的念完
+  if (audioBusyExceptPending()) return
   if (state.pendingMusic && !state.musicBlocked) {
     playPendingMusic()
     return
@@ -873,6 +924,8 @@ function handleMedia(message) {
     const media = { kind: 'music', track: message.track || {}, provider: message.provider || '', degraded: Boolean(message.degraded) }
     assistant.media.push(media)
     state.pendingMusic = media.track
+    state.musicTrack = media.track
+    state.musicEnded = false
     renderStageMedia()
   }
   if (!els.drawer.hidden) renderDrawer()
@@ -978,10 +1031,12 @@ function renderStageMedia() {
   }
   els.stageMedia.hidden = false
   setAnswerLayout('visual')
-  els.stageMedia.appendChild(renderGallery(layout.items, layout.pending))
+  if (layout.items.length || layout.pending) {
+    els.stageMedia.appendChild(renderGallery(layout.items, layout.pending))
+  }
+  if (layout.player) els.stageMedia.appendChild(musicPlayer(layout.player))
   const latest = media[media.length - 1]
-  // 一边看图一边听歌：音乐卡缩小挂在相册下面；动画失败的小卡片也留着
-  if (latest && (latest.kind === 'music' || (latest.kind === 'video' && latest.status === 'failed'))) {
+  if (!layout.player && latest && latest.kind === 'video' && latest.status === 'failed') {
     els.stageMedia.appendChild(mediaCard(latest, true))
   }
 }
@@ -1271,6 +1326,11 @@ function playPendingMusic() {
 function playMusic(track) {
   if (!track) return
   state.pendingMusic = null
+  state.musicTrack = track
+  state.musicPaused = false
+  state.musicEnded = false
+  state.musicError = false
+  state.musicAskedAt = 0
   if (state.sleeping) return
   if (!ensureAudible()) {
     // 声音还没解锁：先把歌挂着，点一下屏幕再放
@@ -1284,10 +1344,124 @@ function playMusic(track) {
     if (track.url) audio.playUrl(track.url)
     else if (track.id === 'twinkle' || track.id === 'birthday') audio.playMelody(track.id)
     else showToast('这首暂时放不了，奇奇念歌词给你听')
+    // 音乐播放期间保持"播放中可打断"的门限，孩子喊停/换一首才接得住。
+    if (track.url || track.id === 'twinkle' || track.id === 'birthday') {
+      try { voice.onTtsStart() } catch {}
+    }
   } catch {}
   syncAvatar()
   renderStageMedia()
   if (!els.drawer.hidden) renderDrawer()
+}
+
+// ── 音乐播放器：大唱机 + 标题 + 暂停键 ───────────────────────────
+function musicPlayer(media) {
+  const track = media.track || {}
+  const el = audio.musicEl
+  const playing = Boolean(el && !el.paused)
+  const local = track.id === 'twinkle' || track.id === 'birthday'
+  const failed = !track.url && !local
+  const pending = !el && state.pendingMusic === track
+  const status = failed ? '这首放不了，奇奇念歌词'
+    : state.musicError ? '网络断了一下，点重试'
+    : pending ? '等奇奇说完就唱'
+    : state.musicEnded ? '播完啦'
+    : playing ? '正在播放' : '已暂停'
+  const wrap = document.createElement('div')
+  wrap.className = 'music-player'
+  wrap.dataset.playing = playing ? '1' : '0'
+  wrap.dataset.state = failed ? 'failed' : state.musicError ? 'error' : pending ? 'pending' : state.musicEnded ? 'ended' : playing ? 'playing' : 'paused'
+
+  const disc = document.createElement('div')
+  disc.className = 'music-disc'
+  const label = document.createElement('div')
+  label.className = 'music-label'
+  label.textContent = '♪'
+  disc.appendChild(label)
+
+  const meta = document.createElement('div')
+  meta.className = 'music-meta'
+  const title = document.createElement('div')
+  title.className = 'music-title'
+  title.textContent = track.title || '奇奇的歌'
+  meta.appendChild(title)
+  if (track.artist) {
+    const artist = document.createElement('div')
+    artist.className = 'music-artist'
+    artist.textContent = track.artist
+    meta.appendChild(artist)
+  }
+  const line = document.createElement('div')
+  line.className = 'music-status'
+  line.textContent = status
+  meta.appendChild(line)
+  const lyric = firstLyricLine(track.lyrics)
+  if (lyric) {
+    const lyricLine = document.createElement('div')
+    lyricLine.className = 'music-lyrics'
+    lyricLine.textContent = lyric
+    meta.appendChild(lyricLine)
+  }
+
+  wrap.appendChild(disc)
+  wrap.appendChild(meta)
+  if (!failed) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'music-toggle'
+    if (pending) {
+      button.disabled = true
+      button.textContent = '稍等'
+    } else {
+      button.textContent = playing ? '暂停' : state.musicError ? '重试' : state.musicEnded ? '重播' : '播放'
+      button.addEventListener('click', toggleMusic)
+    }
+    wrap.appendChild(button)
+  }
+  return wrap
+}
+
+function toggleMusic() {
+  const el = audio.musicEl
+  if (!el) {
+    if (state.musicTrack) playMusic(state.musicTrack)
+    return
+  }
+  if (el.paused) {
+    try { const p = el.play(); if (p && p.catch) p.catch(() => {}) } catch {}
+    try { voice.onTtsStart() } catch {}
+    state.musicPaused = false
+    state.musicEnded = false
+    state.musicAskedAt = 0
+    renderStageMedia()
+    syncAvatar()
+    return
+  }
+  try { el.pause() } catch {}
+  state.musicPaused = true
+  renderStageMedia()
+  syncAvatar()
+  askAfterMusicPause()
+}
+
+function askAfterMusicPause() {
+  if (state.musicAskedAt && now() - state.musicAskedAt < 5000) return
+  state.musicAskedAt = now()
+  sayLocal('想换一首，还是玩点别的？')
+}
+
+// 不经过模型：一句本地话术，走同一个 TTS 队列和字幕时钟
+function sayLocal(text) {
+  const value = String(text || '').trim()
+  if (!value) return
+  renderCaption(value)
+  state.turnActive = false
+  state.turnFinished = true
+  if (state.muted || soundLocked()) return
+  try { voice.onTtsStart() } catch {}
+  state.speaking = true
+  syncAvatar()
+  tts.enqueue(value)
 }
 
 function renderDrawer() {
@@ -2077,6 +2251,9 @@ function exposeDebug() {
     openViewer,
     closeViewer,
     showRest,
+    playMusic,
+    toggleMusic,
+    handleCommand,
     avatar: els.avatar,
     syncAvatar,
   }

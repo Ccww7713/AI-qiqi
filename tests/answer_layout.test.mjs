@@ -12,8 +12,8 @@ test('视频只有 ready 才进回答区', () => {
   assert.equal(isVisualAnswer({ kind: 'video', status: 'ready', url: '/media/x.mp4' }), true)
 })
 
-test('音乐不占用回答区', () => {
-  assert.equal(isVisualAnswer({ kind: 'music', track: { title: '小星星' } }), false)
+test('音乐有播放器，占用回答区', () => {
+  assert.equal(isVisualAnswer({ kind: 'music', track: { title: '小星星' } }), true)
 })
 
 test('没有媒体时是普通布局', () => {
@@ -49,11 +49,12 @@ test('相册跳过音乐、生成中的视频和没地址的图', () => {
   assert.deepEqual(galleryItems(media).map((item) => item.kind + ':' + (item.url || '')), ['video:/media/v.mp4'])
 })
 
-test('只有音乐时是普通布局，相册为空', () => {
-  const layout = answerLayout([{ kind: 'music', track: { title: '小星星' } }])
-  assert.equal(layout.layout, '')
+test('只有音乐时切回答区，相册为空，播放器有数据', () => {
+  const layout = answerLayout([{ kind: 'music', track: { title: '小星星', url: '/x' } }])
+  assert.equal(layout.layout, 'visual')
   assert.deepEqual(layout.items, [])
   assert.equal(layout.pending, null)
+  assert.equal(layout.player.track.title, '小星星')
 })
 
 test('生成中也要占回答区，出图后换成真图', () => {
