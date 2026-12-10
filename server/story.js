@@ -41,7 +41,7 @@ export function matchChoice(text, ask) {
 
 function otherIntent(text) {
   const kind = classifyIntent(text).kind
-  if (['song', 'draw', 'riddle', 'question', 'sleep', 'fear', 'safety', 'stop'].includes(kind)) return true
+  if (['song', 'draw', 'edit', 'riddle', 'question', 'sleep', 'fear', 'safety', 'stop'].includes(kind)) return true
   return GAME.test(text)
 }
 

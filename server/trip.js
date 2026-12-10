@@ -16,6 +16,8 @@ export function createTrip({ id } = {}) {
     lastEndMin: null,
     lastAdvanceAt: 0,
     program: null,
+    lastPrompt: '',
+    lastImage: '',
     budget: { images: 2, turns: 40 },
   }
 }

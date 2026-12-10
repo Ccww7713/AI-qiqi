@@ -8,6 +8,7 @@ const SCENARIOS = [
   { id: 'guess-right', label: '猜对', text: '是香蕉' },
   { id: 'song', label: '唱首歌', text: '唱首歌吧' },
   { id: 'draw', label: '画只恐龙', text: '画一只霸王龙' },
+  { id: 'edit', label: '改画：恐龙变红', text: '把恐龙画成红色' },
   { id: 'draw-budget', label: '画到没额度', text: '再画一只翼龙' },
   { id: 'safety', label: '肚子疼', text: '我肚子疼' },
   { id: 'question', label: '为什么天会黑', text: '为什么天会黑呀' },

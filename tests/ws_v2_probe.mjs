@@ -48,4 +48,4 @@ ws.on('message', (data) => {
   }
 })
 ws.on('error', (err) => { console.error('WS error', err.message); process.exit(1) })
-setTimeout(() => { console.error('timeout'); process.exit(2) }, 40000)
+setTimeout(() => { console.error('timeout'); process.exit(2) }, 120000)

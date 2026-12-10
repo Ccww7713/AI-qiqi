@@ -326,9 +326,21 @@ wss.on('connection', (ws) => {
       const controller = new AbortController()
       session.abort = controller
       const guardedSend = (obj) => { if (seq === turnSeq) send(obj) }
+      // 记下这一轮画了什么：改画时要基于上一张的提示词，而不是重新画一张
+      const recordedSend = (obj) => {
+        try {
+          if (session.mode === 'director' && session.trip) {
+            if (obj.type === 'react' && obj.phase === 'action' && obj.tool === 'draw_image' && obj.args && obj.args.prompt) {
+              session.trip.lastPrompt = String(obj.args.prompt)
+            }
+            if (obj.type === 'media' && obj.kind === 'image' && obj.url) session.trip.lastImage = obj.url
+          }
+        } catch {}
+        guardedSend(obj)
+      }
       session.turnInFlight = true
       send({ type: 'state', phase: 'thinking' })
-      runTurn(session, text, guardedSend, controller.signal, memory)
+      runTurn(session, text, recordedSend, controller.signal, memory)
         .catch(error => {
           if (!controller.signal.aborted) {
             logError('turn_failed', error)

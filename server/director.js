@@ -74,6 +74,17 @@ export function decide({ trip = {}, intent, program, trigger = 'utterance', text
     })
   }
 
+  // P3.5 改画：在上一张上改，不是重新画一张（有没有上一张由调用方判断）
+  if (it.kind === 'edit') {
+    if (budget.imagesLeft <= 0) {
+      return make('chat', ctx, {
+        reason: 'budget.images',
+        params: { deflect: 'image', say: '今天先不画啦，等会儿再改好不好？' },
+      })
+    }
+    return make('draw', ctx, { reason: 'child.edit', params: { edit: true, instruction: text } })
+  }
+
   // P4 孩子的明确请求（受配额约束）
   if (isRequest(it.kind)) {
     if (it.kind === 'story') return storyPlan(trip, ctx, 'child.request', { continueStory: it.slots?.continueStory })

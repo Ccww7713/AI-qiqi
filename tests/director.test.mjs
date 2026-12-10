@@ -72,6 +72,20 @@ test('谜语：超过 3 分钟自动作废', () => {
   assert.notEqual(plan.kind, 'riddle.judge')
 })
 
+test('改画走 child.edit，不重新出一张新画', () => {
+  const trip = tripState()
+  const plan = decide({ trip, program, text: '把恐龙画成红色' })
+  assert.equal(plan.kind, 'draw')
+  assert.equal(plan.reason, 'child.edit')
+  assert.equal(plan.params.edit, true)
+})
+
+test('改画也会受额度约束', () => {
+  const trip = tripState({ budget: { imagesLeft: 0, ttsCharsLeft: 9000, turnsLeft: 30 } })
+  const plan = decide({ trip, program, text: '把恐龙画成红色' })
+  assert.equal(plan.reason, 'budget.images')
+})
+
 test('画画额度用完就挡下，不硬撑', () => {
   const trip = tripState({ budget: { imagesLeft: 0, ttsCharsLeft: 9000, turnsLeft: 30 } })
   const plan = decide({ trip, program, text: '画一只霸王龙' })

@@ -6,9 +6,10 @@ import { buildSystemPrompt, buildFastPrompt, userPayload } from './prompts.js'
 import { guardInput, filterOutput, ensureFastMarker, cleanForSpeech } from './safety.js'
 import { addMessage, rateLimit, checkRest } from './sessions.js'
 import { executeTool, compactResult, illustrate } from './tools.js'
-import { storyPromptHint, planStoryTurn } from './story.js'
+import { storyPromptHint, planStoryTurn, matchChoice } from './story.js'
+import { storyStore } from './story-store.js'
 import { classifyIntent, looksLikeGuess } from './intent.js'
-import { classifyIntentWithModel } from './intent-llm.js'
+import { classifyIntentWithModel, resolveStoryOption, resolveImageEdit } from './intent-llm.js'
 import { decide } from './director.js'
 import { createTrip, directorTrip, ensureProgram, imagesLeft } from './trip.js'
 
@@ -299,6 +300,23 @@ async function sayTurn(session, text, sendFn, speech) {
 }
 
 
+
+// 故事答题：孩子用自己的话（"天上那个亮亮的"）时，模型只负责映射到已有选项，
+// 选哪个分支、要不要再问一次，仍归 story.js 的状态机。
+const STORY_ANSWER_SKIP = /后来|接着|继续|然后|换个|再讲|不听|不要|停|唱|画|猜|为什么|怎么|换一个|讲个/
+
+async function maybeResolveStoryAnswer(text, signal) {
+  const said = String(text || '').trim()
+  if (!said || said.length > 12 || STORY_ANSWER_SKIP.test(said)) return text
+  let state
+  try { state = storyStore.read() } catch { return text }
+  const ask = state && state.pending && state.pending.ask
+  if (!ask || !Array.isArray(ask.options) || ask.options.length < 2) return text
+  try { if (matchChoice(said, ask)) return text } catch { return text }
+  const resolved = await resolveStoryOption(said, ask, { signal })
+  return resolved && resolved.option ? resolved.option : text
+}
+
 // 词表没把握、又正挂着谜语时，问一次大模型"这句话到底是什么意图"。
 // 只在"可能有歧义"的窗口调用，平时不多花一次请求。
 async function smartIntent(session, text, signal) {
@@ -363,6 +381,36 @@ export async function runDirectorTurn(session, text, sendFn, signal, memory = []
     }
     send(sendFn, planPayload(plan, trip))
     await sayTurn(session, text, sendFn, reply)
+    return true
+  }
+
+  // 改画：导演直接执行，保证"在上一张上改"，而不是让模型重新画一张
+  if (plan.kind === 'draw' && plan.params && plan.params.edit) {
+    send(sendFn, planPayload(plan, trip))
+    if (!trip.lastPrompt) {
+      // 还没有上一张：当成一次普通画画，交给 ReAct，但额度照样要记
+      trip.imagesUsed = (trip.imagesUsed || 0) + 1
+      return false
+    }
+    const resolved = await resolveImageEdit(text, trip.lastPrompt, { signal })
+    const prompt = (resolved && resolved.prompt) || (trip.lastPrompt + '，' + text)
+    send(sendFn, { type: 'state', phase: 'tool' })
+    let result = null
+    try {
+      const keys = (await import('./credentials.js')).getKeys()
+      result = await executeTool('draw_image', { prompt }, { keys, session, turnText: text, send: sendFn, signal })
+    } catch (error) {
+      logError('director_draw_failed', error)
+    }
+    if (result && result.url) {
+      trip.imagesUsed = (trip.imagesUsed || 0) + 1
+      trip.lastPrompt = prompt
+      trip.lastImage = result.url
+      send(sendFn, { type: 'media', kind: 'image', url: result.url, caption: result.caption || '', provider: result.provider, degraded: Boolean(result.degraded) })
+      await sayTurn(session, text, sendFn, '画好啦。看看是不是你想要的样子？')
+    } else {
+      await sayTurn(session, text, sendFn, (result && result.message) || '这次没画成，等会儿再试试好不好？')
+    }
     return true
   }
 
@@ -449,7 +497,9 @@ export async function runTurn(session, rawText, sendFn, signal, memory = []) {
   }
 
   // 故事轮：确定性出正文，不让模型即兴编（实测第二段会被编跑）。
-  const storyTurn = planStoryTurn(text)
+  // 孩子在用自己的话答题时，先让模型映射到选项；判定仍归故事状态机。
+  const storyText = session.mode === 'director' ? await maybeResolveStoryAnswer(text, signal) : text
+  const storyTurn = planStoryTurn(storyText)
   if (storyTurn && storyTurn.ok) {
     if (session.mode === 'director') {
       session.trip = session.trip || createTrip()
