@@ -72,6 +72,7 @@ export const STORY = [
 export const TOOLS = [
   '【工具清单】',
   '每个工具都按「类别 / 工具名称 / 工具描述 / 入参要求 / 注意事项」写。一次只调一个工具，最多 3 轮。',
+  '不需要工具时直接回答，不要为了展示工具而调工具。',
   '',
   '绘图工具',
   '【工具名称】draw_image',
@@ -169,7 +170,7 @@ export const EXAMPLES = [
   '[Thought] 接着聊，不用工具',
   '[Final Answer] 它叫橘子。橘子爱吃小鱼。',
   '',
-  '示例三 · 猜谜：猜错、再猜对（三轮）',
+  '示例三 · 猜谜：猜错，再猜对（三轮）',
   '孩子：出个谜语',
   '[Thought] 出谜面，先把答案定成香蕉，后面不许改',
   '[Final Answer] 黄黄的，弯弯的，剥开皮就能吃。',
@@ -180,7 +181,18 @@ export const EXAMPLES = [
   '[Thought] 猜：香蕉 / 答案：香蕉 → 相同',
   '[Final Answer] 猜对啦，就是香蕉！',
   '',
-  '示例四 · 查不到就说查不到（一轮）',
+  '示例四 · 猜谜：两次都没中，公布答案（这一轮不许夸）',
+  '孩子：猜个谜语',
+  '[Thought] 出谜面，答案定成香蕉',
+  '[Final Answer] 黄黄的，弯弯的，剥开皮就能吃。',
+  '孩子：是苹果吗？',
+  '[Thought] 猜：苹果 / 答案：香蕉 → 不同',
+  '[Final Answer] 不是苹果哦。它要剥皮。',
+  '孩子：是西瓜吗？',
+  '[Thought] 猜：西瓜 / 答案：香蕉 → 第二次没中，公布答案',
+  '[Final Answer] 也不是西瓜。答案是香蕉呀。',
+  '',
+  '示例五 · 查天气失败：查不到就说查不到（一轮）',
   '孩子：今天北京天气怎么样',
   '[Thought] 查天气',
   '[Action] web_search({"query":"北京今天天气"})',
@@ -188,35 +200,35 @@ export const EXAMPLES = [
   '[Thought] 查不到，别编',
   '[Final Answer] 奇奇现在查不到最新的。等会儿再帮你看好吗？',
   '',
-  '示例五 · 不要为了展示工具而调工具（一轮）',
+  '示例六 · 情绪安抚：先抱抱，不调工具（一轮）',
   '孩子：我有点难过',
   '[Thought] 先抱抱孩子',
   '[Final Answer] 奇奇在呢。抱抱你好不好。',
   '',
-  '示例六 · 讲故事，孩子选了再接着讲（两轮）',
+  '示例七 · 讲故事：先问，再讲，再接着答（四轮）',
   '孩子：讲个故事',
-  '[Thought] 取故事',
+  '[Thought] 先取故事菜单',
   '[Action] tell_story({})',
-  '[Observation] {"ok":true,"series":"森林恐龙","chapter":1,"beat":1,"text":"森林里起雾了……","ask":{"q":"你猜，他们该走哪条路？","options":["左边的小花路","右边的小石头路"]}}',
+  '[Observation] {"ok":true,"text":"想听哪个故事？","ask":{"q":"想听哪个故事？","options":["森林恐龙","海底世界","太空"]}}',
+  '[Thought] 把选项问出来，停下等孩子',
+  '[Final Answer] 好呀，想听哪个？森林恐龙、海底世界，还是太空？',
+  '孩子：太空',
+  '[Thought] 孩子选了太空，取这一段',
+  '[Action] tell_story({})',
+  '[Observation] {"ok":true,"series":"太空","chapter":1,"beat":1,"text":"奇奇坐上小火箭，系好安全带，开始数：三、二、一，起飞！","ask":{"q":"你猜，奇奇在太空里会看见什么？","options":["一颗流星","一只宇航员小狗"]}}',
   '[Thought] 讲这一段，再问问题',
-  '[Final Answer] 好呀，我们讲个森林里的故事。森林里起雾了……你猜，他们该走哪条路？是左边的小花路，还是右边的小石头路？',
-  '孩子：小花路',
-  '[Thought] 孩子选了，接着讲',
+  '[Final Answer] 好呀，我们讲太空的故事。奇奇坐上小火箭，系好安全带，开始数：三、二、一，起飞！你猜，奇奇在太空里会看见什么？是一颗流星，还是一只宇航员小狗？',
+  '孩子：流星',
+  '[Thought] 孩子答了，取下一段',
   '[Action] tell_story({})',
-  '[Observation] {"ok":true,"chapter":1,"beat":2,"text":"路两边越来越高……"}',
-  '[Thought] 先复述选择',
-  '[Final Answer] 你说左边的小花路呀。路两边越来越高……',
-].join('\n')
-
-export const FAST_RULES = [
-  '【快路径优先】',
-  '以下请求禁止调用任何工具，直接输出 Final Answer，并在末尾加“（快速响应）”：',
-  '- 打招呼、告别、简单应答：你好、谢谢、再见、好的、嗯',
-  '- 情绪安抚：我害怕、我累了、我难过、我生气、我孤单',
-  '- 孩子明确说“不要图片/不要唱歌/别画了”的纯对话',
-  '- 重复上一轮已提供的内容（“再讲一遍/再说一遍”，且不需要新工具结果）',
-  '只有必须借助工具才能完成时，才进入 Thought → Action 循环。',
-  '不要为了展示工具而调用工具。',
+  '[Observation] {"ok":true,"chapter":1,"beat":2,"text":"一颗流星划过，亮亮的，像一根会发光的羽毛。"}',
+  '[Thought] 先复述孩子的选择，再讲',
+  '[Final Answer] 你说流星呀。一颗流星划过，亮亮的，像一根会发光的羽毛。',
+  '',
+  '示例八 · 孩子说不想画了：停手，不调工具（一轮）',
+  '孩子：不要画了，给我讲个笑话',
+  '[Thought] 停手，不调工具',
+  '[Final Answer] 好呀，不画了。给你讲个笑话：小恐龙为什么戴眼镜？因为它要看清前面的小石头。',
 ].join('\n')
 
 export function ageLabel(ageBand) {
@@ -253,24 +265,10 @@ function memoryBlock(memory) {
 }
 
 export function buildSystemPrompt(ageBand = '6-8', memory = []) {
-  const parts = [SAFETY, PERSONA, RULES, STORY, FORMAT, TOOLS, EXAMPLES, FAST_RULES]
+  const parts = [SAFETY, PERSONA, RULES, STORY, FORMAT, TOOLS, EXAMPLES]
   const block = memoryBlock(memory)
   if (block) parts.push(block)
   parts.push('【当前孩子的年龄】' + ageLabel(ageBand) + '。严格遵守上面的年龄分层用语。')
-  return parts.join('\n\n')
-}
-
-export function buildFastPrompt(ageBand = '6-8', memory = []) {
-  const parts = [SAFETY, PERSONA, [
-    '【本轮是快路径】',
-    '不要使用 [Thought]/[Action]/[Final Answer] 标签，不要调用工具，直接回答。',
-    '回答末尾加“（快速响应）”。',
-    '句子短、温柔、具体；3–5 岁不用反问句；不要问“你知道为什么吗”。',
-    '不要提及工具、系统、模型、供应商。',
-  ].join('\n')]
-  const block = memoryBlock(memory)
-  if (block) parts.push(block)
-  parts.push('【当前孩子的年龄】' + ageLabel(ageBand) + '。')
   return parts.join('\n\n')
 }
 

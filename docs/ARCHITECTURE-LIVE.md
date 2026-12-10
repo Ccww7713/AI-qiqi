@@ -1,5 +1,8 @@
 # 奇奇 · 当前真实运行架构（2026-12-10）
 
+> **历史快照**：描述的是 react-only 清理之前的 main。当前架构见 [ARCHITECTURE-REACT.md](ARCHITECTURE-REACT.md)。
+> 文中提到的 director / program / riddle 未接线模块已在 feat/react-only 分支删除。
+
 > 这份文档描述的是**此刻跑在 `127.0.0.1:5288` 上的代码**，不是 `docs/ARCHITECTURE-v2.md` 里的规划。v2 是"下一步怎么长"的提案，其中导演/节目单/谜语状态机已经写了文件但**没有接线**（见第 13 节）。
 
 ## 0. 运行时快照（实测）

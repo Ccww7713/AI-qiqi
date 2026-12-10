@@ -1,9 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildSystemPrompt, buildFastPrompt } from '../server/prompts.js'
+import { buildSystemPrompt } from '../server/prompts.js'
 import { guardInput, filterOutput, normalizeAsr, ensureFastMarker, chooseSticker } from '../server/safety.js'
 import { ReactParser, splitSentences } from '../server/react.js'
-import { classifyFast } from '../server/agent.js'
 import { checkRest, Session } from '../server/sessions.js'
 import { compactResult } from '../server/tools.js'
 import { isAllowedMusicUrl, proxyMusicUrl } from '../server/music-stream.js'
@@ -21,7 +20,6 @@ test('system prompt puts safety first and keeps exact fixed phrases', () => {
   assert.match(prompt, /奇奇很担心你，你可以去找爸爸妈妈或者老师说说吗？/)
   assert.match(prompt, /奇奇眼睛有点累啦，我们休息一下好不好？/)
   assert.match(prompt, /3–5 岁/)
-  assert.match(buildFastPrompt('6-8'), /本轮是快路径/)
 })
 
 test('riddle rule forbids false praise', () => {
@@ -83,15 +81,6 @@ test('ReAct parser finds thought, action and final answer', () => {
 test('sentence splitting keeps punctuation', () => {
   const sentences = splitSentences('你好呀。再见！')
   assert.deepEqual(sentences, ['你好呀。', '再见！'])
-})
-
-test('fast path classifier uses intent, not just greetings', () => {
-  assert.equal(classifyFast('你好'), true)
-  assert.equal(classifyFast('谢谢奇奇'), true)
-  assert.equal(classifyFast('再讲一遍'), true)
-  assert.equal(classifyFast('你好，给我画一只猫'), false)
-  assert.equal(classifyFast('今天北京天气怎么样'), false)
-  assert.equal(classifyFast('画一只小恐龙'), false)
 })
 
 test('45-minute rest timer state machine', () => {

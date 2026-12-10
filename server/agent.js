@@ -2,22 +2,13 @@ import { config } from './config.js'
 import { log, logError } from './log.js'
 import { streamChat } from './llm.js'
 import { ReactParser, SentenceEmitter, splitSentences } from './react.js'
-import { buildSystemPrompt, buildFastPrompt, userPayload } from './prompts.js'
-import { guardInput, filterOutput, ensureFastMarker, cleanForSpeech } from './safety.js'
+import { buildSystemPrompt, userPayload } from './prompts.js'
+import { guardInput, filterOutput, cleanForSpeech } from './safety.js'
 import { addMessage, rateLimit, checkRest } from './sessions.js'
 import { executeTool, compactResult, illustrate } from './tools.js'
 import { storyPromptHint, planStoryTurn } from './story.js'
 
-import { classifyFast, stripWakePhrase, REPEAT_RE } from './fast-path.js'
-export { classifyFast }
-
-function cannedFast(text) {
-  if (REPEAT_RE.test(text)) return '好呀，奇奇再说一遍。'
-  if (BYE_RE.test(text)) return '再见啦，奇奇等你回来。'
-  if (THANKS_RE.test(text)) return '不客气呀，奇奇最喜欢和你玩了。'
-  if (EMOTION_RE.test(text)) return '奇奇在这里陪你。要不要抱抱奇奇？'
-  return '你好呀，我是奇奇！你想听故事，还是猜个谜语？'
-}
+import { stripWakePhrase } from './wake.js'
 
 function send(sendFn, obj) {
   try { sendFn(obj) } catch {}
@@ -68,35 +59,6 @@ async function runStoryTurn(session, text, sendFn, result) {
       illustrate(scene, { session, send: sendFn }).catch(() => {})
     }, 1500)
   }
-}
-
-async function runFast(session, text, sendFn, signal, memory = []) {
-  send(sendFn, { type: 'state', phase: 'thinking' })
-  const messages = [
-    { role: 'system', content: buildFastPrompt(session.ageBand, memory) },
-    ...session.messages.slice(-6),
-    { role: 'user', content: userPayload(session, text, storyPromptHint(text)) },
-  ]
-  let full = ''
-  let first = true
-  try {
-    for await (const delta of streamChat(messages, { signal, maxTokens: 180, temperature: 0.9 })) {
-      if (first) { first = false; send(sendFn, { type: 'state', phase: 'speaking' }) }
-      full += delta
-      send(sendFn, { type: 'assistant_delta', text: delta })
-    }
-  } catch (error) {
-    if (signal?.aborted) return
-    logError('fast_llm_failed', error)
-    full = cannedFast(text)
-  }
-  if (!full.trim()) full = cannedFast(text)
-  const cleaned = filterOutput(full) || filterOutput(cannedFast(text))
-  const filtered = ensureFastMarker(cleaned)
-  send(sendFn, { type: 'assistant_done', text: filtered, fastPath: true })
-  speakSentences(sendFn, filtered)
-  updateLast(session, text, filtered)
-  send(sendFn, { type: 'done' })
 }
 
 async function runReact(session, text, sendFn, signal, memory = []) {
@@ -318,39 +280,10 @@ export async function runTurn(session, rawText, sendFn, signal, memory = []) {
     return
   }
 
-  if (REPEAT_RE.test(text) && session.lastFinal) {
-    const replay = ensureFastMarker(session.lastFinal)
-    send(sendFn, { type: 'assistant_delta', text: replay })
-    send(sendFn, { type: 'assistant_done', text: replay, fastPath: true })
-    speakSentences(sendFn, replay)
-    addMessage(session, 'user', text)
-    addMessage(session, 'assistant', replay)
-    session.lastFinal = replay
-    session.lastFinalAt = Date.now()
-    send(sendFn, { type: 'done' })
-    return
-  }
-
   // 故事轮：确定性出正文，不让模型即兴编（实测第二段会被编跑）。
   const storyTurn = planStoryTurn(text)
   if (storyTurn && storyTurn.ok) {
     await runStoryTurn(session, text, sendFn, storyTurn)
-    return
-  }
-
-  if (classifyFast(text)) {
-    send(sendFn, { type: 'user_ack', displayText: text })
-    try {
-      await runFast(session, text, sendFn, signal, memory)
-    } catch (error) {
-      if (!signal?.aborted) {
-        logError('fast_turn_failed', error)
-        const msg = ensureFastMarker(cannedFast(text))
-        assistantMessage(sendFn, msg, { fastPath: true })
-        updateLast(session, text, msg)
-        send(sendFn, { type: 'done' })
-      }
-    }
     return
   }
 

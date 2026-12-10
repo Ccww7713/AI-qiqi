@@ -4,7 +4,7 @@ const WebSocket = require('../vendor/ws')
 
 const text = process.argv[2] || '你好'
 const timeout = Number(process.argv[3] || 30000)
-const ws = new WebSocket('ws://127.0.0.1:5288/ws')
+const ws = new WebSocket(process.env.QI_QI_WS || 'ws://127.0.0.1:5288/ws')
 let done = false
 const timer = setTimeout(() => { console.log('TIMEOUT'); process.exit(1) }, timeout)
 const events = []

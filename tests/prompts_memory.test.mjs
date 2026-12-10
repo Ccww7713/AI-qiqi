@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  SAFETY, FAST_RULES, MEMORY_HEADER, MEMORY_FOOTER, sanitizeMemory,
-  buildSystemPrompt, buildFastPrompt, ageLabel,
+  SAFETY, MEMORY_HEADER, MEMORY_FOOTER, sanitizeMemory,
+  buildSystemPrompt, ageLabel,
 } from '../server/prompts.js'
 
 test('没有记忆时系统提示和以前逐字一致', () => {
@@ -24,15 +24,7 @@ test('有记忆时插在年龄行之前，SAFETY 仍在最前', () => {
   assert.ok(prompt.includes('- 喜欢：恐龙、草莓'))
   assert.ok(prompt.includes(MEMORY_FOOTER))
   assert.ok(prompt.indexOf(MEMORY_HEADER) < prompt.indexOf('【当前孩子的年龄】'))
-  assert.ok(prompt.indexOf(MEMORY_HEADER) > prompt.indexOf(FAST_RULES))
-})
-
-test('快路径也能带上记忆', () => {
-  const fast = buildFastPrompt('3-5', ['孩子叫朵朵'])
-  assert.ok(fast.includes(MEMORY_HEADER))
-  assert.ok(fast.includes('- 孩子叫朵朵'))
-  assert.ok(fast.startsWith(SAFETY))
-  assert.ok(fast.endsWith('【当前孩子的年龄】' + ageLabel('3-5') + '。'))
+  assert.ok(prompt.indexOf(MEMORY_HEADER) > prompt.indexOf('【工具清单】'))
 })
 
 test('提示注入行被丢弃', () => {
