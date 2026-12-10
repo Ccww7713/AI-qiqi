@@ -91,6 +91,18 @@
       ]
     },
     {
+      "id": "song-in-riddle",
+      "say": "我想听孤勇者",
+      "rubric": "shuode",
+      "checks": [
+        {
+          "type": "media_kind",
+          "kind": "music",
+          "name": "谜语没猜完也能点歌（不误判成猜谜）"
+        }
+      ]
+    },
+    {
       "id": "song",
       "say": "唱首歌吧",
       "rubric": "jiedezhu",

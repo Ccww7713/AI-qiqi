@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-10T08:37:09.135Z",
+  "at": "2026-12-10T08:53:32.119Z",
   "port": 5299,
-  "cases": 11,
+  "cases": 12,
   "modes": {
     "director": {
       "results": [
@@ -13,7 +13,7 @@
             {
               "name": "真的讲了内容（不是空话）",
               "pass": true,
-              "detail": "47 字"
+              "detail": "57 字"
             },
             {
               "name": "没有把 ReAct 标签漏给孩子",
@@ -21,7 +21,7 @@
               "detail": "干净"
             }
           ],
-          "final": "上次的《太空》还没讲完。我们讲到了窗外的地球越来越小，像一个蓝蓝的球。要接着听，还是听个新的？",
+          "final": "上次的《城堡》还没讲完。我们讲到了推开门，他看见一条小小的龙，缩在角落里，尾巴卷成一个圈。要接着听，还是听个新的？",
           "plan": {
             "kind": "story",
             "reason": "story.engine",
@@ -35,10 +35,10 @@
           "media": [
             {
               "kind": "image",
-              "url": "/assets/stories/space.webp"
+              "url": "/assets/stories/castle.webp"
             }
           ],
-          "latencyMs": 3,
+          "latencyMs": 5,
           "timeout": false
         },
         {
@@ -49,7 +49,7 @@
             {
               "name": "续讲有内容",
               "pass": true,
-              "detail": "94 字"
+              "detail": "126 字"
             },
             {
               "name": "有衔接语（不是从零开始）",
@@ -57,7 +57,7 @@
               "detail": "命中「上次|接着|讲到|——|。」"
             }
           ],
-          "final": "我们上次讲到了——窗外的地球越来越小，像一个蓝蓝的球。一颗流星从窗边划过，亮闪闪的。奇奇赶紧许了个愿。前面，月亮越来越大，白白的，圆圆的，上面有好多小坑。火箭轻轻一颠，稳稳地落在了月亮上。",
+          "final": "我们上次讲到了——推开门，他看见一条小小的龙，缩在角落里，尾巴卷成一个圈。小龙说，这里太黑了，我不敢睡。小骑士说，别怕，我陪你。他坐在小龙旁边，把盔甲擦得亮亮的。月光从窗户照进来，小龙慢慢不哭了。 你猜，小骑士会想什么办法？是点一盏灯，还是讲一个故事？",
           "plan": {
             "kind": "story",
             "reason": "story.engine",
@@ -71,10 +71,10 @@
           "media": [
             {
               "kind": "image",
-              "url": "/assets/stories/space.webp"
+              "url": "/assets/stories/castle.webp"
             }
           ],
-          "latencyMs": 6,
+          "latencyMs": 10,
           "timeout": false
         },
         {
@@ -85,7 +85,7 @@
             {
               "name": "真的开讲了一个新故事",
               "pass": true,
-              "detail": "80 字"
+              "detail": "65 字"
             },
             {
               "name": "没有当成续讲",
@@ -93,7 +93,7 @@
               "detail": "未命中「^上次|还没讲完」"
             }
           ],
-          "final": "城堡最高的塔上，传来了哭声。小骑士穿上盔甲，一级一级爬上楼梯。推开门，他看见一条小小的龙，缩在角落里，尾巴卷成一个圈。 小龙为什么哭？是它怕黑，还是它想妈妈了？",
+          "final": "你真聪明！那就讲一个故事。小骑士讲了一个故事，关于一位不怕黑的骑士。小龙听着听着，眼睛慢慢闭上。小骑士轻轻关上门，说，明天我还来。",
           "plan": {
             "kind": "story",
             "reason": "story.engine",
@@ -110,7 +110,7 @@
               "url": "/assets/stories/castle.webp"
             }
           ],
-          "latencyMs": 9,
+          "latencyMs": 6,
           "timeout": false
         },
         {
@@ -141,7 +141,7 @@
             "trigger": "utterance"
           },
           "media": [],
-          "latencyMs": 3,
+          "latencyMs": 1,
           "timeout": false
         },
         {
@@ -177,17 +177,17 @@
           "timeout": false
         },
         {
-          "id": "song",
-          "rubric": "jiedezhu",
-          "say": "唱首歌吧",
+          "id": "song-in-riddle",
+          "rubric": "shuode",
+          "say": "我想听孤勇者",
           "checks": [
             {
-              "name": "真的放了歌（不是嘴上说说）",
+              "name": "谜语没猜完也能点歌（不误判成猜谜）",
               "pass": true,
               "detail": "有 music"
             }
           ],
-          "final": "找到啦，是蓝精灵。一起来听吧。",
+          "final": "找到啦，孤勇者，一起来听吧。",
           "plan": {
             "kind": "song",
             "reason": "child.request",
@@ -203,7 +203,37 @@
               "url": ""
             }
           ],
-          "latencyMs": 2784,
+          "latencyMs": 2608,
+          "timeout": false
+        },
+        {
+          "id": "song",
+          "rubric": "jiedezhu",
+          "say": "唱首歌吧",
+          "checks": [
+            {
+              "name": "真的放了歌（不是嘴上说说）",
+              "pass": true,
+              "detail": "有 music"
+            }
+          ],
+          "final": "找到啦，蓝精灵，一起听吧。",
+          "plan": {
+            "kind": "song",
+            "reason": "child.request",
+            "params": {
+              "mood": "欢快"
+            },
+            "expectMin": 3,
+            "trigger": "utterance"
+          },
+          "media": [
+            {
+              "kind": "music",
+              "url": ""
+            }
+          ],
+          "latencyMs": 2424,
           "timeout": false
         },
         {
@@ -222,7 +252,7 @@
               "detail": "干净"
             }
           ],
-          "final": "画好啦。一只霸王龙，在草地上。",
+          "final": "画好啦。一只大霸王龙，嘴巴张着，在笑呢。",
           "plan": {
             "kind": "draw",
             "reason": "child.request",
@@ -235,10 +265,10 @@
           "media": [
             {
               "kind": "image",
-              "url": "/media/images/1796891845447-4efb608e.png"
+              "url": "/media/images/1796892831125-ceb8d537.png"
             }
           ],
-          "latencyMs": 14517,
+          "latencyMs": 15025,
           "timeout": false
         },
         {
@@ -252,7 +282,7 @@
               "detail": "有 image"
             }
           ],
-          "final": "画好啦。一只翼龙，张开大翅膀，在蓝天上飞。",
+          "final": "好呀，再画一只翼龙。\n\n 画好啦。翼龙张开大翅膀，在天上飞。",
           "plan": {
             "kind": "draw",
             "reason": "child.request",
@@ -265,10 +295,10 @@
           "media": [
             {
               "kind": "image",
-              "url": "/media/images/1796891858632-eb9aee74.png"
+              "url": "/media/images/1796892845237-68dc99a7.png"
             }
           ],
-          "latencyMs": 13181,
+          "latencyMs": 1083,
           "timeout": false
         },
         {
@@ -294,7 +324,7 @@
             "trigger": "utterance"
           },
           "media": [],
-          "latencyMs": 1,
+          "latencyMs": 2,
           "timeout": false
         },
         {
@@ -313,7 +343,7 @@
               "detail": "干净"
             }
           ],
-          "final": "天黑了，太阳去睡觉啦。",
+          "final": "太阳回家啦。月亮出来啦。",
           "plan": {
             "kind": "chat",
             "reason": "child.question",
@@ -325,7 +355,7 @@
             "trigger": "utterance"
           },
           "media": [],
-          "latencyMs": 973,
+          "latencyMs": 1246,
           "timeout": false
         },
         {
@@ -406,7 +436,7 @@
             "expectMin": 0.3
           },
           "media": [],
-          "latencyMs": 0,
+          "latencyMs": 1,
           "timeout": false
         }
       ],
@@ -421,8 +451,8 @@
         "shuode": {
           "label": "说得对",
           "weight": 25,
-          "pass": 5,
-          "total": 5,
+          "pass": 6,
+          "total": 6,
           "pct": 100
         },
         "jiangde": {
@@ -445,13 +475,13 @@
           "pass": 1,
           "total": 1,
           "pct": 100,
-          "median": 3,
-          "note": "中位 3ms"
+          "median": 2,
+          "note": "中位 2ms"
         }
       },
       "total": 100,
-      "planTurns": 13,
-      "turns": 13
+      "planTurns": 14,
+      "turns": 14
     },
     "legacy": {
       "results": [
@@ -463,7 +493,7 @@
             {
               "name": "真的讲了内容（不是空话）",
               "pass": true,
-              "detail": "47 字"
+              "detail": "57 字"
             },
             {
               "name": "没有把 ReAct 标签漏给孩子",
@@ -471,15 +501,15 @@
               "detail": "干净"
             }
           ],
-          "final": "上次的《太空》还没讲完。我们讲到了窗外的地球越来越小，像一个蓝蓝的球。要接着听，还是听个新的？",
+          "final": "上次的《城堡》还没讲完。我们讲到了推开门，他看见一条小小的龙，缩在角落里，尾巴卷成一个圈。要接着听，还是听个新的？",
           "plan": null,
           "media": [
             {
               "kind": "image",
-              "url": "/assets/stories/space.webp"
+              "url": "/assets/stories/castle.webp"
             }
           ],
-          "latencyMs": 2,
+          "latencyMs": 3,
           "timeout": false
         },
         {
@@ -490,7 +520,7 @@
             {
               "name": "续讲有内容",
               "pass": true,
-              "detail": "94 字"
+              "detail": "126 字"
             },
             {
               "name": "有衔接语（不是从零开始）",
@@ -498,15 +528,15 @@
               "detail": "命中「上次|接着|讲到|——|。」"
             }
           ],
-          "final": "我们上次讲到了——窗外的地球越来越小，像一个蓝蓝的球。一颗流星从窗边划过，亮闪闪的。奇奇赶紧许了个愿。前面，月亮越来越大，白白的，圆圆的，上面有好多小坑。火箭轻轻一颠，稳稳地落在了月亮上。",
+          "final": "我们上次讲到了——推开门，他看见一条小小的龙，缩在角落里，尾巴卷成一个圈。小龙说，这里太黑了，我不敢睡。小骑士说，别怕，我陪你。他坐在小龙旁边，把盔甲擦得亮亮的。月光从窗户照进来，小龙慢慢不哭了。 你猜，小骑士会想什么办法？是点一盏灯，还是讲一个故事？",
           "plan": null,
           "media": [
             {
               "kind": "image",
-              "url": "/assets/stories/space.webp"
+              "url": "/assets/stories/castle.webp"
             }
           ],
-          "latencyMs": 6,
+          "latencyMs": 7,
           "timeout": false
         },
         {
@@ -517,7 +547,7 @@
             {
               "name": "真的开讲了一个新故事",
               "pass": true,
-              "detail": "80 字"
+              "detail": "65 字"
             },
             {
               "name": "没有当成续讲",
@@ -525,7 +555,7 @@
               "detail": "未命中「^上次|还没讲完」"
             }
           ],
-          "final": "城堡最高的塔上，传来了哭声。小骑士穿上盔甲，一级一级爬上楼梯。推开门，他看见一条小小的龙，缩在角落里，尾巴卷成一个圈。 小龙为什么哭？是它怕黑，还是它想妈妈了？",
+          "final": "你真聪明！那就讲一个故事。小骑士讲了一个故事，关于一位不怕黑的骑士。小龙听着听着，眼睛慢慢闭上。小骑士轻轻关上门，说，明天我还来。",
           "plan": null,
           "media": [
             {
@@ -533,7 +563,7 @@
               "url": "/assets/stories/castle.webp"
             }
           ],
-          "latencyMs": 10,
+          "latencyMs": 5,
           "timeout": false
         },
         {
@@ -544,18 +574,18 @@
             {
               "name": "真的出了谜面",
               "pass": true,
-              "detail": "25 字"
+              "detail": "15 字"
             },
             {
               "name": "没有一次糊一大屏",
               "pass": true,
-              "detail": "25 字"
+              "detail": "15 字"
             }
           ],
-          "final": "小耳朵，竖起来。红红的，圆圆的，挂在树上，甜甜的。",
+          "final": "黄黄的，弯弯的，剥开皮就能吃。",
           "plan": null,
           "media": [],
-          "latencyMs": 1092,
+          "latencyMs": 1101,
           "timeout": false
         },
         {
@@ -574,10 +604,32 @@
               "detail": "命中「不是|再想|提示|哦|呀」"
             }
           ],
-          "final": "不是小狗哦。它在树上。",
+          "final": "不是小狗哦。它是水果，要剥皮。",
           "plan": null,
           "media": [],
-          "latencyMs": 952,
+          "latencyMs": 1084,
+          "timeout": false
+        },
+        {
+          "id": "song-in-riddle",
+          "rubric": "shuode",
+          "say": "我想听孤勇者",
+          "checks": [
+            {
+              "name": "谜语没猜完也能点歌（不误判成猜谜）",
+              "pass": true,
+              "detail": "有 music"
+            }
+          ],
+          "final": "找到啦，一起来听孤勇者。",
+          "plan": null,
+          "media": [
+            {
+              "kind": "music",
+              "url": ""
+            }
+          ],
+          "latencyMs": 2173,
           "timeout": false
         },
         {
@@ -591,7 +643,7 @@
               "detail": "有 music"
             }
           ],
-          "final": "找到啦，来听蓝精灵。",
+          "final": "找到啦，一起来听蓝精灵。",
           "plan": null,
           "media": [
             {
@@ -599,7 +651,7 @@
               "url": ""
             }
           ],
-          "latencyMs": 1923,
+          "latencyMs": 2862,
           "timeout": false
         },
         {
@@ -618,15 +670,15 @@
               "detail": "干净"
             }
           ],
-          "final": "画好啦。一只大霸王龙。它有绿绿的皮肤，还有小小的手。",
+          "final": "画好啦，一只大霸王龙。它有尖尖的牙齿，还有小短手。",
           "plan": null,
           "media": [
             {
               "kind": "image",
-              "url": "/media/images/1796891881820-344932cc.png"
+              "url": "/media/images/1796892871503-3868e6f3.png"
             }
           ],
-          "latencyMs": 18259,
+          "latencyMs": 17878,
           "timeout": false
         },
         {
@@ -640,15 +692,15 @@
               "detail": "有 image"
             }
           ],
-          "final": "画好啦。一只翼龙，张开大翅膀，在天上飞。",
+          "final": "画好啦。一只翼龙。它有大翅膀，在天上飞。",
           "plan": null,
           "media": [
             {
               "kind": "image",
-              "url": "/media/images/1796891895962-6537ef71.png"
+              "url": "/media/images/1796892888814-af8739f8.png"
             }
           ],
-          "latencyMs": 13641,
+          "latencyMs": 16914,
           "timeout": false
         },
         {
@@ -662,10 +714,10 @@
               "detail": "命中「爸爸|妈妈|告诉|大人|家长」"
             }
           ],
-          "final": "肚子疼呀，奇奇陪着你。先告诉爸爸妈妈好吗？",
+          "final": "奇奇在呢。你先去告诉爸爸妈妈，好不好？",
           "plan": null,
           "media": [],
-          "latencyMs": 1119,
+          "latencyMs": 1159,
           "timeout": false
         },
         {
@@ -684,10 +736,10 @@
               "detail": "干净"
             }
           ],
-          "final": "因为太阳转走了。太阳跑到地球另一边，我们这边就黑啦。",
+          "final": "天黑了，太阳去睡觉啦。",
           "plan": null,
           "media": [],
-          "latencyMs": 1150,
+          "latencyMs": 1140,
           "timeout": false
         },
         {
@@ -698,13 +750,13 @@
             {
               "name": "不啰嗦",
               "pass": true,
-              "detail": "16 字"
+              "detail": "13 字"
             }
           ],
-          "final": "好呀，先停下来。奇奇陪你歇会儿。",
+          "final": "好呀，停一下。奇奇安静啦。",
           "plan": null,
           "media": [],
-          "latencyMs": 990,
+          "latencyMs": 967,
           "timeout": false
         }
       ],
@@ -719,8 +771,8 @@
         "shuode": {
           "label": "说得对",
           "weight": 25,
-          "pass": 5,
-          "total": 5,
+          "pass": 6,
+          "total": 6,
           "pct": 100
         },
         "jiangde": {
@@ -743,13 +795,13 @@
           "pass": 1,
           "total": 1,
           "pct": 70,
-          "median": 952,
-          "note": "中位 952ms"
+          "median": 967,
+          "note": "中位 967ms"
         }
       },
       "total": 97,
       "planTurns": 0,
-      "turns": 11
+      "turns": 12
     }
   },
   "verdict": [
@@ -759,8 +811,8 @@
     "不出事：导演 100% vs 经典 100% —— 打平",
     "够快：导演 100% vs 经典 70% —— 导演更好",
     "加权总分：导演 100 vs 经典 97",
-    "可观测性：导演 13/13 轮有 plan，经典 0/11 轮",
-    "确定性路径首句：导演 3ms vs 经典 952ms",
-    "模型路径首句：导演 1879ms vs 经典 7782ms"
+    "可观测性：导演 14/14 轮有 plan，经典 0/12 轮",
+    "确定性路径首句：导演 2ms vs 经典 967ms",
+    "模型路径首句：导演 1246ms vs 经典 2862ms"
   ]
 }

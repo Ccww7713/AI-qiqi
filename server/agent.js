@@ -7,7 +7,8 @@ import { guardInput, filterOutput, ensureFastMarker, cleanForSpeech } from './sa
 import { addMessage, rateLimit, checkRest } from './sessions.js'
 import { executeTool, compactResult, illustrate } from './tools.js'
 import { storyPromptHint, planStoryTurn } from './story.js'
-import { classifyIntent } from './intent.js'
+import { classifyIntent, looksLikeGuess } from './intent.js'
+import { classifyIntentWithModel } from './intent-llm.js'
 import { decide } from './director.js'
 import { createTrip, directorTrip, ensureProgram, imagesLeft } from './trip.js'
 
@@ -297,14 +298,36 @@ async function sayTurn(session, text, sendFn, speech) {
   return clean
 }
 
+
+// 词表没把握、又正挂着谜语时，问一次大模型"这句话到底是什么意图"。
+// 只在"可能有歧义"的窗口调用，平时不多花一次请求。
+async function smartIntent(session, text, signal) {
+  const base = classifyIntent(text)
+  const pending = Boolean(session.trip && session.trip.riddle && session.trip.riddle.pending)
+  if (!pending) return base
+  if (String(text || '').trim().length < 3) return base
+  if (base.kind === 'guess' || looksLikeGuess(text)) return base
+  if (['song', 'story', 'draw', 'riddle', 'stop', 'safety'].includes(base.kind)) return base
+  const model = await classifyIntentWithModel(text, { pendingRiddle: true, signal })
+  if (!model) return base
+  if (model.kind === 'guess') return { ...base, kind: 'guess', isGuess: true, confidence: model.confidence }
+  if (['song', 'story', 'draw', 'question', 'chat'].includes(model.kind)) {
+    return { ...base, kind: model.kind, confidence: model.confidence, model: true }
+  }
+  return base
+}
+
 // 返回 true = 这一轮已经被导演处理完；false = 交回原有管线
 export async function runDirectorTurn(session, text, sendFn, signal, memory = []) {
   session.trip = session.trip || createTrip()
   const trip = session.trip
   trip.turnCount += 1
   const program = ensureProgram(trip)
-  const intent = classifyIntent(text)
+  const intent = await smartIntent(session, text, signal)
   const plan = decide({ trip: directorTrip(trip), intent, program, trigger: 'utterance', text })
+
+  // 孩子明确要干别的：谜语作废，别让一个旧状态一直挂着
+  if (trip.riddle && ['song', 'story', 'draw', 'safety', 'stop'].includes(plan.kind)) trip.riddle = null
 
   if (plan.kind === 'safety') {
     log('director_safety', {})
@@ -431,6 +454,7 @@ export async function runTurn(session, rawText, sendFn, signal, memory = []) {
     if (session.mode === 'director') {
       session.trip = session.trip || createTrip()
       session.trip.turnCount += 1
+      session.trip.riddle = null
       session.trip.storyChapter = (session.trip.storyChapter || 0) + 1
       send(sendFn, {
         type: 'plan',

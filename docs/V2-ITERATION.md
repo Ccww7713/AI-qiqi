@@ -16,7 +16,24 @@
 | 节目单 | 安静时由节目单接话（默认关，验收页可开）；48 秒冷却 | §server/program.js§ §server/index.js§ |
 | 可观测 | 每轮发 §plan§ 事件；每轮结束发 §trip§ 快照 | §server/index.js§ |
 | 验收台 | 场景一键跑、plan/行程/时延可视化、验收清单 | §public/review.html§ |
-| 评测集 | 11 条共用 + 2 条导演专属，A/B 打分 | §eval/cases.json§ §scripts/eval.mjs§ |
+| 评测集 | 12 条共用 + 2 条导演专属，A/B 打分 | §eval/cases.json§ §scripts/eval.mjs§ |
+
+### 一个真问题：状态机别抢不该抢的话
+
+验收时孩子说「我想听孤勇者」，当时正挂着谜语，导演把它当成"猜错"回了「不是这个哦」。这是状态机的典型失败：**它把世界压缩成几个分支，没写过的输入就落到默认分支**。
+
+修法两层：
+
+1. **收窄状态机的口**：只有"像在猜"的话（是X / 答案 / 短名词 / 我猜）才交给谜语判定；明确点歌、换故事、画画、停止，先把谜语作废。
+2. **词表没把握时问一次大模型**（§server/intent-llm.js§，只输出一行 JSON，1.5 秒超时，失败退回规则）。大模型负责"听懂这句话是什么意图"，状态机负责"该不该做、猜得对不对"。
+
+这就是"导演 + 大模型"的正确分工：**理解交给模型，判定留给状态机，调度归导演**。
+
+实测（§tests/ws_v2_probe.mjs§）：
+
+- 「我想听孤勇者」→ 0.4 秒出 §song§ 计划，真的放歌（旧版本会回"不是这个哦"）
+- 「来点好听的」（词表没命中）→ 模型兜底 1.5 秒识别为点歌，放歌
+- 「是香蕉」→ 0.4 秒判定"猜中"，不走模型
 
 ### 开关
 
@@ -86,7 +103,7 @@ node server/index.js
 ## 7. 测试
 
 §§§powershell
-node --test tests/*.test.mjs   # 24 个文件 / 195 条
+node --test tests/*.test.mjs   # 25 个文件 / 204 条
 §§§
 
-新增：§tests/trip.test.mjs§（7 条）、§tests/director_wiring.test.mjs§（5 条）。
+新增：§tests/trip.test.mjs§（7 条）、§tests/director_wiring.test.mjs§（5 条）、§tests/intent_llm.test.mjs§（3 条），以及意图/导演用例里的猜谜边界断言。

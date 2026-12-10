@@ -8,7 +8,8 @@ const STOP = /^(停|停一下|别说了|不要说了|别讲了|不要讲了|安�
 const SLEEP = /想睡觉|要睡觉|困了|好困|晚安|睡觉吧/
 const FEAR = /我(好)?害怕|怕黑|好黑|有怪物|做噩梦/
 const STORY = /讲故事|讲个故事|讲一个|再讲一个|继续讲|接着讲|后来呢|然后呢|故事/
-const SONG = /唱(歌|首|一个)|放(首|个)?歌|听歌|想听[^，。]{0,6}(歌|曲|星)|儿歌|音乐/
+// "我想听孤勇者" 也是点歌——不能只认"歌/曲/星"这几个字。
+const SONG = /唱(歌|首|一个)|放(一)?(首|个)[^，。]{0,12}|放(首|个)?歌|听歌|想听(?!故事|笑话|你讲)[^，。]{0,10}|儿歌|音乐|来一首|点一首|点歌/
 const RIDDLE = /猜谜|谜语|出(个|道)题|考考我|脑筋急转弯/
 const DRAW = /画(一)?[个只条张]|画张|画画|长什么样|长啥样|给我看|图片|画出来|画一下/
 const QUESTION = /为什么|怎么|是什么|在哪|谁|多少|会不会|能不能|可以吗|[吗呀][？?]?$/
@@ -40,6 +41,17 @@ export function classifyIntent(text) {
   }
   if (best) return { kind: best.kind, confidence: best.conf, match: best.match, slots: { continueStory: CONTINUE.test(value) } }
   return { kind: 'chat', confidence: 0.4, slots: { continueStory: false } }
+}
+
+// 只有"像在猜"的话才交给谜语状态机判；别的都算换话题。
+// 这条函数就是把"状态机的口"收窄，避免把"我想听孤勇者"当成猜错。
+export function looksLikeGuess(text) {
+  const s = String(text || '').trim()
+  if (!s) return false
+  if (/^(好|嗯|哦|可以|行|不要|算了|对|不对)/.test(s)) return false
+  if (/^(是|答案|我猜|是不是|对不对|应该)/.test(s)) return true
+  if (s.length <= 6 && !/[我听想看画唱讲放换要说]/.test(s)) return true
+  return false
 }
 
 export function isRequest(kind) {

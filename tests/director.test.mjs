@@ -54,6 +54,18 @@ test('谜语：孩子问别的问题时不判谜（不是所有话都是答案�
   assert.equal(plan.reason, 'child.question')
 })
 
+test('谜语进行中，孩子点歌不算猜谜', () => {
+  const trip = tripState({ riddle: { pending: { id: 'banana', attempts: 0, atMin: 4 } } })
+  const plan = decide({ trip, program, text: '我想听孤勇者' })
+  assert.equal(plan.kind, 'song')
+  assert.equal(plan.reason, 'child.request')
+})
+
+test('谜语进行中，短名词才算猜', () => {
+  const trip = tripState({ riddle: { pending: { id: 'banana', attempts: 0, atMin: 4 } } })
+  assert.equal(decide({ trip, program, text: '香蕉' }).params.verdict, 'correct')
+})
+
 test('谜语：超过 3 分钟自动作废', () => {
   const trip = tripState({ elapsedMin: 9, riddle: { pending: { id: 'banana', attempts: 0, atMin: 4 } } })
   const plan = decide({ trip, program, text: '是小狗吗' })

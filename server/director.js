@@ -1,6 +1,6 @@
 // 导演：决定"这一段演什么"（纯函数，无 IO、无随机、无时钟）。
 // 模型只负责内容，不负责结构；规则优先级固定，可回放、可单测。
-import { classifyIntent, isRequest } from './intent.js'
+import { classifyIntent, isRequest, looksLikeGuess } from './intent.js'
 import { nextSlot, SLOT_COOLDOWN_MIN } from './program.js'
 import { judgeRiddle, pickRiddle } from './riddle.js'
 
@@ -37,10 +37,6 @@ function storyPlan(trip, ctx, reason, { continueStory = false } = {}) {
   return make('story', ctx, { reason, params: { world, chapter, resume } })
 }
 
-function looksLikeGuess(text) {
-  return /^(是|答案|是不是|对不对|我猜)/.test(String(text || '').trim())
-}
-
 export function decide({ trip = {}, intent, program, trigger = 'utterance', text = '' } = {}) {
   const atMin = round(trip.elapsedMin || 0)
   const budget = { ...DEFAULT_BUDGET, ...(trip.budget || {}) }
@@ -68,7 +64,7 @@ export function decide({ trip = {}, intent, program, trigger = 'utterance', text
   // P3 谜语进行中：只有"像猜答案"的话才交给状态机判，别的问题先算放弃
   const pending = trip.riddle && trip.riddle.pending
   const expired = pending && atMin - (pending.atMin || 0) >= RIDDLE_TTL_MIN
-  const guess = ['chat', 'unknown'].includes(it.kind) || (it.kind === 'question' && looksLikeGuess(text))
+  const guess = it.kind === 'guess' || it.isGuess === true || looksLikeGuess(text)
   if (pending && !expired && guess) {
     const verdict = judgeRiddle({ riddleId: pending.id, text, attempts: pending.attempts || 0 })
     return make('riddle.judge', ctx, {
