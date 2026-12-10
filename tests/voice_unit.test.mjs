@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { VadGate, matchWake, normalizeAsr } from '../public/voice.js'
+import { VadGate, matchWake, matchStop, normalizeAsr } from '../public/voice.js'
 
 test('wake normalization and matching', () => {
   assert.equal(normalizeAsr('你好，七七，讲个故事。'), '你好，奇奇，讲个故事。')
@@ -11,6 +11,17 @@ test('wake normalization and matching', () => {
   assert.equal(matchWake('奇奇你好').after, '')
   assert.equal(matchWake('你好呀奇奇，唱首歌').after, '唱首歌')
   assert.equal(matchWake('奇奇'), null)
+})
+
+test('播放中直接叫停：只认窄词表', () => {
+  assert.equal(matchStop('停一下'), true)
+  assert.equal(matchStop('停下来吧'), true)
+  assert.equal(matchStop('我不想听故事了'), true)
+  assert.equal(matchStop('别讲了'), true)
+  assert.equal(matchStop('奇奇停一下'), true)
+  assert.equal(matchStop('今天天气真好'), false)
+  assert.equal(matchStop('讲个故事'), false)
+  assert.equal(matchStop(''), false)
 })
 
 function calibration(vad, rms = 0.002) {

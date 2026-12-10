@@ -28,6 +28,19 @@ export function matchWake(text) {
   return null
 }
 
+// 播放中"直接叫停"：不用唤醒词，但只认这些明确说法。
+// 词表窄、门限高，是为了不被 TTS 回声和路噪误触。
+const STOP_PATTERNS = [
+  /^(?:奇奇)?(停|停一停|停一下|停下来|停下|别讲了|别说了|不要讲了|不要说了|不要讲|别讲|不讲了|我?不想听|不听了|别唱了|够了)/,
+  /(不想听故事|不要讲故事|不想听这个)/,
+]
+
+export function matchStop(text) {
+  const value = normalizeWakeText(text)
+  if (!value) return false
+  return STOP_PATTERNS.some((pattern) => pattern.test(value))
+}
+
 export function isWakeOnly(text) {
   const match = matchWake(text)
   return Boolean(match) && !match.after
@@ -336,6 +349,7 @@ export class VoiceController {
     this.partialText = ''
     this.wakeDetected = false
     this.wakeNotified = false
+    this.stopBarged = false
     this.suspended = false
   }
 
@@ -409,6 +423,7 @@ export class VoiceController {
     this.clearTimers()
     this.wakeDetected = false
     this.wakeNotified = false
+    this.stopBarged = false
     this.bargeActive = false
     this.bargeStartedAt = 0
     this.bargeArmedAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
@@ -501,6 +516,13 @@ export class VoiceController {
 
   handleWakePartial(value) {
     if (this.wakeDetected) return
+    // 播放中先看"叫停"：孩子说「停一下/我不想听了」不用唤醒词。
+    if (this.mode === 'speaking' && matchStop(value)) {
+      this.stopBarged = true
+      this.wakeDetected = true
+      this.enterBarge({ phrase: value, stop: true })
+      return
+    }
     const match = matchWake(value)
     if (!match) return
     if (this.mode === 'waking') {
@@ -533,7 +555,7 @@ export class VoiceController {
     this.vad.reset()
     this.emit()
     try {
-      this.onBarge({ phrase: match?.phrase || '', after: match?.after || '' })
+      this.onBarge({ phrase: match?.phrase || '', after: match?.after || '', stop: Boolean(match?.stop) })
     } catch {}
   }
 
@@ -590,6 +612,12 @@ export class VoiceController {
         this.clearFinalTimer()
         const value = normalizeAsr(text || this.partialText)
         if (this.mode === 'speaking' && !this.wakeDetected) {
+          if (matchStop(value)) {
+            this.stopBarged = true
+            this.wakeDetected = true
+            this.enterBarge({ phrase: value, stop: true })
+            return
+          }
           const late = matchWake(value)
           if (late) {
             this.wakeDetected = true
@@ -657,6 +685,13 @@ export class VoiceController {
   }
 
   handleFinal(rawText) {
+    // 叫停已经在 partial 阶段交给上层了，final 不要再派一次
+    if (this.stopBarged) {
+      this.stopBarged = false
+      this.closeAsr()
+      this.partialText = ''
+      return
+    }
     const text = normalizeAsr(rawText)
     const woke = this.wakeDetected
     const wasWaking = this.mode === 'waking' || woke

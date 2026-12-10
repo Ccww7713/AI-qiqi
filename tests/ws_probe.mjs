@@ -25,6 +25,8 @@ ws.on('message', data => {
     console.log('\nDONE', JSON.stringify({ fastPath: msg.fastPath, text: msg.text }))
   } else if (msg.type === 'speak') {
     console.log('SPEAK', msg.text)
+  } else if (msg.type === 'story_choice') {
+    console.log('STORY_CHOICE', JSON.stringify({ question: msg.question, options: msg.options }))
   } else if (msg.type === 'media') {
     console.log('MEDIA', JSON.stringify(msg).slice(0, 500))
   } else if (msg.type === 'safety') {

@@ -369,17 +369,24 @@ function haltPlayback() {
   voice.manualListen()
 }
 
-// 播放中听到「你好，奇奇」：停音频、断本轮，然后把话筒交给孩子。
-function handleBarge() {
+// 播放中叫停：喊「你好，奇奇」是把话筒交给孩子；
+// 说「停一下 / 我不想听了」是直接收尾，不用唤醒词，也不等一轮模型。
+function handleBarge(info = {}) {
   tts.stop()
   audio.stop()
   state.pendingMusic = null
   state.speaking = false
   state.turnActive = false
   state.turnFinished = true
-  state.bargedIn = true
   syncAvatar()
   try { wsSend({ type: 'interrupt' }) } catch {}
+  if (info.stop) {
+    state.bargedIn = false
+    showToast('好，奇奇停下')
+    handleCommand(String(info.phrase || '停一下'))
+    return
+  }
+  state.bargedIn = true
   showToast('奇奇在听')
 }
 
@@ -434,7 +441,7 @@ function renderHint() {
   else if (resting) text = '休息一下'
   else if (state.toolBusy) text = '奇奇在找东西…'
   else if (state.voiceMode === 'thinking' || (state.turnActive && !state.speaking)) text = '奇奇在想…'
-  else if (state.speaking && (audioBusy() || tts.busy)) text = '奇奇在说…说「你好，奇奇」可以叫停'
+  else if (state.speaking && (audioBusy() || tts.busy)) text = '奇奇在说…说「停一下」或「你好，奇奇」可以叫停'
   else if (state.voiceMode === 'listening' || state.voiceMode === 'followup') text = '我在听，说完等两秒'
   else if (state.awake) text = '我在，你接着说'
   else text = '说「你好，奇奇」叫醒我'
@@ -562,8 +569,8 @@ function handleEvent(message) {
       assistant.done = false
       if (message.story) document.body.dataset.story = '1'
       else delete document.body.dataset.story
-      // 故事正文要直接看得见：音频没解锁时也能读，别只等字幕。
-      if (state.muted || message.story) renderFinalAnswer(assistant.text)
+      // 只有静音或声音没解锁时才整段上屏；有声时让字幕跟着音频一句一句走。
+      if (state.muted || soundLocked()) renderFinalAnswer(assistant.text)
       if (!els.drawer.hidden) renderDrawer()
       break
     }
@@ -800,14 +807,18 @@ function mediaTarget() {
 
 let storyChoiceTimer = 0
 
-// 问题念完之前先不亮按钮：有声音就等音频空闲，静音时按字数估一个阅读时长。
+// 整段念完（音频和 TTS 队列都空闲）才亮选项：问题永远在这一段最后，
+// 不在开头就把答案摆出来。静音/声音没解锁时没有音频可等，直接亮。
 function scheduleStoryChoice(message) {
   state.storyChoice = message
   clearTimeout(storyChoiceTimer)
-  const length = String(state.current?.text || '').length
-  // 按字数估一个“念完”的时间；真放声音时，音频一空闲会更早亮出来。
-  const delay = 900 + Math.min(24000, length * 70)
-  storyChoiceTimer = setTimeout(revealStoryChoice, delay)
+  storyChoiceTimer = 0
+  if (state.muted || soundLocked()) {
+    revealStoryChoice()
+    return
+  }
+  // 兜底：TTS 全挂、audio.onIdle 没触发时，60 秒后也要能选
+  storyChoiceTimer = setTimeout(revealStoryChoice, 60000)
 }
 
 function revealStoryChoice() {
