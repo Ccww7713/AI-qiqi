@@ -7,6 +7,9 @@ import { guardInput, filterOutput, ensureFastMarker, cleanForSpeech } from './sa
 import { addMessage, rateLimit, checkRest } from './sessions.js'
 import { executeTool, compactResult, illustrate } from './tools.js'
 import { storyPromptHint, planStoryTurn } from './story.js'
+import { classifyIntent } from './intent.js'
+import { decide } from './director.js'
+import { createTrip, directorTrip, ensureProgram, imagesLeft } from './trip.js'
 
 import { classifyFast, stripWakePhrase, REPEAT_RE } from './fast-path.js'
 export { classifyFast }
@@ -262,6 +265,97 @@ async function runReact(session, text, sendFn, signal, memory = []) {
   send(sendFn, { type: 'done' })
 }
 
+
+// ── 导演模式（v2）────────────────────────────────────────────
+// 导演只决定"这一段演什么"；故事仍由 story.js 的确定性引擎出正文，
+// 聊天/画画/放歌仍交回原有 ReAct 管线，避免重写已验证的链路。
+
+const RIDDLE_REPLY = {
+  correct: (v) => '猜对啦，就是' + v.answer + '！',
+  wrong: (v) => '不是这个哦。' + (v.hint || '再想想？'),
+  hint: (v) => v.hint || '再想想看？',
+  reveal: (v) => '答案是' + v.answer + '呀。',
+}
+
+function planPayload(plan, trip) {
+  return {
+    type: 'plan',
+    plan: { kind: plan.kind, reason: plan.reason, params: plan.params, expectMin: plan.expectMin, trigger: plan.trigger },
+    budget: { imagesLeft: imagesLeft(trip) },
+  }
+}
+
+async function sayTurn(session, text, sendFn, speech) {
+  const clean = filterOutput(speech)
+  send(sendFn, { type: 'user_ack', displayText: text })
+  send(sendFn, { type: 'state', phase: 'speaking' })
+  send(sendFn, { type: 'assistant_delta', text: clean })
+  send(sendFn, { type: 'assistant_done', text: clean, fastPath: false })
+  speakSentences(sendFn, clean)
+  updateLast(session, text, clean)
+  send(sendFn, { type: 'done' })
+  return clean
+}
+
+// 返回 true = 这一轮已经被导演处理完；false = 交回原有管线
+export async function runDirectorTurn(session, text, sendFn, signal, memory = []) {
+  session.trip = session.trip || createTrip()
+  const trip = session.trip
+  trip.turnCount += 1
+  const program = ensureProgram(trip)
+  const intent = classifyIntent(text)
+  const plan = decide({ trip: directorTrip(trip), intent, program, trigger: 'utterance', text })
+
+  if (plan.kind === 'safety') {
+    log('director_safety', {})
+    send(sendFn, planPayload(plan, trip))
+    send(sendFn, { type: 'notice', level: 'safety', text: '孩子说不舒服，需要大人看一眼' })
+    await sayTurn(session, text, sendFn, '奇奇马上告诉爸爸妈妈。你先别急，奇奇在这儿陪着你。')
+    return true
+  }
+
+  if (plan.kind === 'stop') {
+    send(sendFn, planPayload(plan, trip))
+    await sayTurn(session, text, sendFn, '好，奇奇不说了。')
+    return true
+  }
+
+  if (plan.kind === 'riddle') {
+    const question = plan.params.question
+    trip.riddle = { pending: { id: plan.params.riddleId, attempts: 0, atMin: directorTrip(trip).elapsedMin } }
+    send(sendFn, planPayload(plan, trip))
+    await sayTurn(session, text, sendFn, question)
+    return true
+  }
+
+  if (plan.kind === 'riddle.judge') {
+    const pending = trip.riddle && trip.riddle.pending
+    if (!pending) return false
+    const verdict = plan.params
+    const reply = (RIDDLE_REPLY[verdict.verdict] || (() => '再想想看？'))(verdict)
+    if (verdict.verdict === 'wrong') pending.attempts = (pending.attempts || 0) + 1
+    if (verdict.verdict === 'correct' || verdict.verdict === 'reveal') {
+      trip.riddleHistory.push(pending.id)
+      trip.riddle = null
+    }
+    send(sendFn, planPayload(plan, trip))
+    await sayTurn(session, text, sendFn, reply)
+    return true
+  }
+
+  // 额度用完：导演就地挡下，不能把"想画"交给下游再失败一次
+  if (plan.reason === 'budget.images' || (plan.kind === 'draw' && imagesLeft(trip) <= 0)) {
+    send(sendFn, planPayload(plan, trip))
+    await sayTurn(session, text, sendFn, plan.params?.say || '先不画啦，等会儿再画好不好？')
+    return true
+  }
+
+  // 聊天 / 提问 / 画画 / 放歌：先亮出导演的判断，再交回原管线
+  send(sendFn, planPayload(plan, trip))
+  if (plan.kind === 'draw') trip.imagesUsed = (trip.imagesUsed || 0) + 1
+  return false
+}
+
 export async function runTurn(session, rawText, sendFn, signal, memory = []) {
   let text = String(rawText || '').trim().slice(0, 300)
   if (!text) return
@@ -334,8 +428,24 @@ export async function runTurn(session, rawText, sendFn, signal, memory = []) {
   // 故事轮：确定性出正文，不让模型即兴编（实测第二段会被编跑）。
   const storyTurn = planStoryTurn(text)
   if (storyTurn && storyTurn.ok) {
+    if (session.mode === 'director') {
+      session.trip = session.trip || createTrip()
+      session.trip.turnCount += 1
+      session.trip.storyChapter = (session.trip.storyChapter || 0) + 1
+      send(sendFn, {
+        type: 'plan',
+        plan: { kind: 'story', reason: 'story.engine', params: { engine: 'story.js', chapter: session.trip.storyChapter }, expectMin: 4, trigger: 'utterance' },
+        budget: { imagesLeft: imagesLeft(session.trip) },
+      })
+    }
     await runStoryTurn(session, text, sendFn, storyTurn)
     return
+  }
+
+  // 导演模式：非故事轮由导演先判断"该不该做、做什么"（安全/停止/谜语/预算在这里收口）
+  if (session.mode === 'director') {
+    const handled = await runDirectorTurn(session, text, sendFn, signal, memory)
+    if (handled) return
   }
 
   if (classifyFast(text)) {

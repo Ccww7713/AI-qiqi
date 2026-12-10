@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>奇奇 v2 · 验收台</title>
+  <link rel="icon" href="/favicon.svg" />
+  <link rel="stylesheet" href="/review.css" />
+</head>
+<body>
+  <header class="bar">
+    <div class="brand"><span class="dot"></span> 奇奇 v2 · 验收台 <span class="tag">feat/v2-director</span></div>
+    <div class="bar-right">
+      <span id="conn" class="pill" data-state="off">连接中…</span>
+      <label class="switch"><input id="auto" type="checkbox" /> 安静时主动接话</label>
+      <button id="idle" class="ghost" type="button">模拟安静</button>
+      <a class="ghost" href="/?mode=director" target="_blank" rel="noopener">正式界面（导演模式）</a>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="panel">
+      <h2>场景</h2>
+      <div id="scenarios" class="scenarios"></div>
+      <div class="modes">
+        <button class="seg active" data-mode="director" type="button">导演模式</button>
+        <button class="seg" data-mode="legacy" type="button">经典模式</button>
+      </div>
+      <p class="hint">经典模式走 main 分支原有链路；同一句话切过去再说一遍，就能直接对比。</p>
+      <div class="composer">
+        <input id="text" placeholder="也可以自己说一句…" autocomplete="off" />
+        <button id="send" type="button">发送</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>对话与决策 <span id="timing" class="timing"></span></h2>
+      <div id="log" class="log">
+        <div class="entry event"><div class="meta">提示</div><div class="body">点左边任意场景开始，或直接在下面输入一句话。每一轮都会先出「导演判断」，再出奇奇的回答。</div></div>
+      </div>
+    </section>
+
+    <aside class="panel side">
+      <h2>导演判断</h2>
+      <div id="plan" class="plan empty">还没有运行</div>
+
+      <h2>行程</h2>
+      <div id="trip" class="trip">
+        <div class="trip-row"><span>轮次</span><b id="t-turns">0</b></div>
+        <div class="trip-row"><span>分钟</span><b id="t-min">0</b></div>
+        <div class="trip-row"><span>故事章</span><b id="t-story">0</b></div>
+        <div class="trip-row"><span>剩余画</span><b id="t-img">2</b></div>
+        <div class="trip-row"><span>下一个节目</span><b id="t-next">—</b></div>
+      </div>
+
+      <h2>验收清单</h2>
+      <div id="rubric" class="rubric"></div>
+      <button id="copy" class="copy" type="button">复制验收结果</button>
+    </aside>
+  </main>
+
+  <script type="module" src="/review.js"></script>
+</body>
+</html>

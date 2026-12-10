@@ -479,11 +479,14 @@ function connect() {
   state.ws = ws
   ws.onopen = () => {
     state.connected = false
+    const directorMode = new URLSearchParams(location.search).get('mode') === 'director'
     wsSend({
       type: 'hello',
       sessionId: state.sessionId,
       ageBand: state.ageBand || undefined,
       city: state.city || undefined,
+      mode: directorMode ? 'director' : undefined,
+      autoAdvance: directorMode ? true : undefined,
     })
     updateNetwork()
   }

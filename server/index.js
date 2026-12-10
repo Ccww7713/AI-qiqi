@@ -14,6 +14,7 @@ import { ensureDirs, resolveMedia, cleanupMedia } from './media.js'
 import { metingAvailable } from './meting.js'
 import { handleMusicStream } from './music-stream.js'
 import { memoryStore } from './memory-store.js'
+import { createTrip, ensureProgram, elapsedMin, coverUntil, nextIdleOffer, tripView, IDLE_OFFER_TEXT, imagesLeft } from './trip.js'
 
 const require = createRequire(import.meta.url)
 const { WebSocketServer } = require('./../vendor/ws')
@@ -210,19 +211,59 @@ wss.on('connection', (ws) => {
   }
   const ready = () => {
     if (!session) return
-    send({ type: 'ready', sessionId: session.id, ageBand: session.ageBand, capabilities: capabilities(), config: publicConfig() })
+    send({ type: 'ready', sessionId: session.id, ageBand: session.ageBand, mode: session.mode || 'legacy', autoAdvance: Boolean(session.autoAdvance), capabilities: capabilities(), config: publicConfig() })
+  }
+
+  // ── 导演模式：安静时由节目单主动接话（默认关，验收页可开）──────────
+  let idleTimer = null
+  const clearIdle = () => { if (idleTimer) { clearTimeout(idleTimer); idleTimer = null } }
+
+  const offerIdle = (force = false) => {
+    if (!session || session.turnInFlight || session.mode !== 'director') return false
+    if (ws.readyState !== 1) return false
+    session.trip = session.trip || createTrip()
+    const offer = nextIdleOffer(session.trip)
+    if (!offer) return false
+    if (!force && !offer.due) return false
+    const text = IDLE_OFFER_TEXT[offer.slot.kind] || IDLE_OFFER_TEXT.chat
+    send({ type: 'plan', trigger: 'slot', plan: { kind: offer.slot.kind, reason: 'program.slot', params: { offer: true, slot: offer.slot.id }, expectMin: 0.3 }, budget: { imagesLeft: imagesLeft(session.trip) } })
+    send({ type: 'state', phase: 'speaking' })
+    send({ type: 'assistant_delta', text })
+    send({ type: 'assistant_done', text, fastPath: false })
+    send({ type: 'speak', text })
+    send({ type: 'done' })
+    send({ type: 'trip', trip: tripView(session.trip) })
+    session.trip.lastAdvanceAt = Date.now()
+    session.trip.lastEndMin = elapsedMin(session.trip)
+    return true
+  }
+
+  const scheduleIdle = () => {
+    clearIdle()
+    if (!session || session.mode !== 'director' || !session.autoAdvance) return
+    idleTimer = setTimeout(() => {
+      idleTimer = null
+      try { offerIdle(false) } catch {}
+      scheduleIdle()
+    }, 20000)
+    idleTimer.unref?.()
   }
 
   ws.on('message', (data) => {
     let message
     try { message = JSON.parse(data.toString('utf8')) } catch { return }
+    clearIdle()
     if (message.type === 'hello') {
       session = sessions.get(String(message.sessionId || randomUUID()))
       session.ws = ws
       session.sendRaw = rawSend
       if (['3-5', '6-8', '9-10'].includes(message.ageBand)) session.ageBand = message.ageBand
       if (typeof message.city === 'string' && message.city.trim()) session.city = message.city.trim().slice(0, 20)
+      if (message.mode === 'director' || message.mode === 'legacy') session.mode = message.mode
+      if (typeof message.autoAdvance === 'boolean') session.autoAdvance = message.autoAdvance
+      if (session.mode === 'director') { session.trip = session.trip || createTrip(); ensureProgram(session.trip) }
       ready()
+      scheduleIdle()
       return
     }
     if (!session) {
@@ -241,8 +282,31 @@ wss.on('connection', (ws) => {
       send({ type: 'city_changed', city: session.city })
       return
     }
+    if (message.type === 'set_mode') {
+      session.mode = message.mode === 'director' ? 'director' : 'legacy'
+      if (session.mode === 'director') { session.trip = session.trip || createTrip(); ensureProgram(session.trip) }
+      send({ type: 'mode_changed', mode: session.mode })
+      scheduleIdle()
+      return
+    }
+    if (message.type === 'set_auto') {
+      session.autoAdvance = Boolean(message.on)
+      send({ type: 'auto_changed', on: session.autoAdvance })
+      scheduleIdle()
+      return
+    }
+    if (message.type === 'trip.idle') {
+      const ok = offerIdle(true)
+      if (!ok) send({ type: 'trip', trip: session.trip ? tripView(session.trip) : null })
+      return
+    }
+    if (message.type === 'trip.get') {
+      send({ type: 'trip', trip: session.trip ? tripView(session.trip) : null })
+      return
+    }
     if (message.type === 'reset') {
       resetSession(session)
+      session.trip = null
       send({ type: 'reset_done' })
       ready()
       return
@@ -276,11 +340,18 @@ wss.on('connection', (ws) => {
             session.turnInFlight = false
             session.abort = null
             send({ type: 'state', phase: 'idle' })
+            if (session.mode === 'director' && session.trip) {
+              session.trip.lastEndMin = elapsedMin(session.trip)
+              coverUntil(session.trip, session.trip.lastEndMin)
+              send({ type: 'trip', trip: tripView(session.trip) })
+              scheduleIdle()
+            }
           }
         })
     }
   })
   ws.on('close', () => {
+    clearIdle()
     session?.abort?.abort(new Error('连接关闭'))
     if (session) session.ws = null
   })
