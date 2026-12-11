@@ -342,6 +342,7 @@ export class VoiceController {
     this.followupMs = options.followupMs || 8000
     // 播放中也能被叫醒：门限抬高防回声误触，只在真听到唤醒词时才打断。
     this.onBarge = options.onBarge || (() => {})
+    this.onFollowupTimeout = options.onFollowupTimeout || (() => false)
     this.bargeEnabled = options.barge !== false
     this.baseMultiplier = Number(options.sensitivity) || 3.5
     this.bargeMultiplier = Math.max(this.baseMultiplier + 1.5, Number(options.bargeMultiplier) || 6)
@@ -770,20 +771,31 @@ export class VoiceController {
     this.onCommand(text)
   }
 
-  armFollowup() {
+  armFollowup(ms = this.followupMs) {
     this.clearFollowup()
     this.followupTimer = setTimeout(() => {
-      if (this.mode === 'followup' || this.mode === 'listening') {
-        this.mode = 'waking'
-        this.suspended = false
-        this.wakeDetected = false
-        this.wakeNotified = false
-        this.bargeActive = false
-        this.vad.setMultiplier(this.baseMultiplier)
-        this.vad.reset()
-        this.emit()
-      }
-    }, this.followupMs)
+      if (this.mode !== 'followup' && this.mode !== 'listening') return
+      // 先给上层一次"主动拉回孩子"的机会；它接管了就别关麦
+      let handled = false
+      try { handled = this.onFollowupTimeout() === true } catch {}
+      if (handled) return
+      this.mode = 'waking'
+      this.suspended = false
+      this.wakeDetected = false
+      this.wakeNotified = false
+      this.bargeActive = false
+      this.vad.setMultiplier(this.baseMultiplier)
+      this.vad.reset()
+      this.emit()
+    }, ms)
+  }
+
+  // 上层说"再等一会儿"（比如故事选项还亮着）时用
+  extendFollowup(ms = this.followupMs) {
+    if (this.mode !== 'followup' && this.mode !== 'listening') return
+    this.vad.reset()
+    this.armFollowup(ms)
+    this.emit()
   }
 
   clearFollowup() {

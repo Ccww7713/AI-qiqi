@@ -25,7 +25,10 @@ function call(method, params = {}) {
 ws.on('message', d => {
   const m = JSON.parse(d.toString())
   if (m.id && pending.has(m.id)) { const p = pending.get(m.id); pending.delete(m.id); m.error ? p.reject(new Error(JSON.stringify(m.error))) : p.resolve(m.result); return }
-  if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.text)
+  if (m.method === 'Runtime.exceptionThrown') {
+    const d = m.params.exceptionDetails
+    errors.push((d.exception && (d.exception.description || d.exception.value)) || d.text)
+  }
 })
 await new Promise((res, rej) => { ws.on('open', res); ws.on('error', rej) })
 await call('Runtime.enable')
@@ -83,6 +86,7 @@ try {
   await sleep(600)
   await ev("window.__qiqi.state.ws.send(JSON.stringify({ type: 'reset' }))")
   await sleep(300)
+  errors.length = 0
 
   // 1) 点歌：模板话术 + 说完才放
   await ev("window.__qiqi.sendUserText('唱首小星星')")
@@ -113,7 +117,7 @@ try {
   await ev("document.getElementById('final-answer').textContent = ''")
   await ev("document.querySelector('.music-toggle').click()")
   await waitFor(s => s.paused === true, 4000, 'pause before resume word')
-  await waitFor(s => s.voiceMode === 'followup' || s.voiceMode === 'listening', 8000, 'followup after pause prompt')
+  await waitFor(s => s.voiceMode === 'followup' || s.voiceMode === 'listening', 12000, 'followup after pause prompt')
   await ev("window.__qiqi.handleCommand('继续')")
   const byWord = await waitFor(s => s.playing, 4000, 'resume by word')
   record('暂停后说「继续」能续播', byWord.playing === true)
@@ -142,7 +146,7 @@ try {
   record('换歌前先问意图', Boolean(spAsk), spAsk.caption.slice(0, 30))
 
   // 6) 暂停后说「换一首」：先问歌名，不乱挑
-  await waitFor(s => s.voiceMode === 'followup' || s.voiceMode === 'listening', 8000, 'followup after switch prompt')
+  await waitFor(s => s.voiceMode === 'followup' || s.voiceMode === 'listening', 12000, 'followup after switch prompt')
   await ev("document.getElementById('final-answer').textContent = ''")
   await ev("window.__qiqi.handleCommand('换一首歌')")
   const nextAsk = await waitFor(s => /想听什么歌/.test(s.caption), 6000, 'ask song name')

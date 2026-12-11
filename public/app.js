@@ -198,10 +198,12 @@ let mouthTimer = 0
 
 let tts = null
 const voice = new VoiceController({
-  silenceMs: 2000,
+  // 3–5 岁孩子说话慢、会停顿：静音 3.2 秒才算说完，单段最长 20 秒
+  silenceMs: 3200,
   wakeSilenceMs: 1500,
-  maxSpeechMs: 15000,
+  maxSpeechMs: 20000,
   followupMs: 8000,
+  onFollowupTimeout: handleFollowupTimeout,
   sensitivity: state.sensitivity,
   onState: handleVoiceState,
   onWake: handleWake,
@@ -252,6 +254,7 @@ function handleWake() {
   }
   state.sleeping = false
   state.awake = true
+  state.followupNudges = 0
   els.sleepOverlay.hidden = true
   renderStageMedia()
   syncAvatar()
@@ -380,6 +383,25 @@ function haltPlayback() {
   voice.manualListen()
 }
 
+// 孩子安静太久：先主动问一句把人拉回来；再没回应才关麦（退回唤醒词模式）。
+function handleFollowupTimeout() {
+  if (state.sleeping || state.restUntil > now()) return false
+  // 故事选项还亮着：先多等一轮，别催；再没动静就关麦（按钮仍然能点）
+  if (state.storyChoice || document.body.dataset.storyChoices === '1') {
+    state.storyChoiceWaits = (state.storyChoiceWaits || 0) + 1
+    if (state.storyChoiceWaits <= 1) {
+      try { voice.extendFollowup(15000) } catch {}
+      return true
+    }
+    return false
+  }
+  if (state.followupNudges >= 1) return false
+  if (state.muted || soundLocked()) return false
+  state.followupNudges += 1
+  sayLocal('还在吗？还想接着聊吗？')
+  return true
+}
+
 // 播放中叫停：喊「你好，奇奇」是把话筒交给孩子；
 // 说「停一下 / 我不想听了」是直接收尾，不用唤醒词，也不等一轮模型。
 function handleBarge(info = {}) {
@@ -424,6 +446,7 @@ const NEXT_MUSIC = /^(换一首|换首歌|换歌|下一首|再来一首|换一�
 
 function handleCommand(text) {
   const value = String(text || '').trim()
+  state.followupNudges = 0
   // 奇奇自己刚说的「我在呀」被外放收回来时，别当成孩子又说了话
   if (wakeAckAt && isWakeEcho(value, now() - wakeAckAt)) return
   // 音乐暂停着：说「继续」直接接着放；说「换一首」先问歌名，不炸一轮模型
@@ -799,6 +822,8 @@ function updateMemoryHint() {
 function sendUserText(text) {
   const value = String(text || '').trim().slice(0, 300)
   if (!value) return
+  state.followupNudges = 0
+  state.storyChoiceWaits = 0
   if (state.sleeping) {
     showToast('奇奇睡着啦，长按月亮叫醒它')
     return
@@ -862,6 +887,7 @@ let storyChoiceTimer = 0
 // 不在开头就把答案摆出来。静音/声音没解锁时没有音频可等，直接亮。
 function scheduleStoryChoice(message) {
   state.storyChoice = message
+  state.storyChoiceWaits = 0
   clearTimeout(storyChoiceTimer)
   storyChoiceTimer = 0
   if (state.muted || soundLocked()) {
