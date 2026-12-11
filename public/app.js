@@ -246,17 +246,19 @@ function handleVoiceState(mode) {
 }
 
 function handleWake() {
+  const fromSleep = Boolean(state.sleeping)
   const audible = ensureAudible()
   try { audio.ensure(); audio.playWakeChime() } catch {}
-  if (els.finalAnswer) {
-    els.finalAnswer.textContent = WAKE_REPLY
-    state.lastFinal = WAKE_REPLY
-  }
   state.sleeping = false
   state.awake = true
   state.followupNudges = 0
   els.sleepOverlay.hidden = true
-  renderStageMedia()
+  if (fromSleep) {
+    resetStageForWake()
+  } else if (els.finalAnswer) {
+    els.finalAnswer.textContent = WAKE_REPLY
+    state.lastFinal = WAKE_REPLY
+  }
   syncAvatar()
   applyTheme()
   // 以前只"叮咚"一声 + 字幕，孩子听不到奇奇回话。现在真的说「我在呀」，
@@ -2006,11 +2008,36 @@ function doSleep() {
   applyTheme()
 }
 
+// 睡醒后回到一张白纸：不带着睡前的字幕、图片、播放器和故事选项。
+function resetStageForWake() {
+  state.current = null
+  state.currentUser = null
+  state.lastFinal = WAKE_REPLY
+  state.pendingMusic = null
+  state.musicTrack = null
+  state.musicPaused = false
+  state.musicEnded = false
+  state.musicError = false
+  state.storyChoice = null
+  state.storyChoiceWaits = 0
+  state.followupNudges = 0
+  state.bargedIn = false
+  state.previewing = false
+  clearStoryChoices()
+  closeViewer()
+  if (els.finalAnswer) {
+    els.finalAnswer.textContent = WAKE_REPLY
+    els.finalAnswer.dataset.mode = ''
+  }
+  renderStageMedia()
+  if (!els.drawer.hidden) renderDrawer()
+}
+
 async function doWake() {
   state.sleeping = false
   state.awake = true
   els.sleepOverlay.hidden = true
-  renderStageMedia()
+  resetStageForWake()
   syncAvatar()
   applyTheme()
   try { audio.ensure() } catch {}
@@ -2280,6 +2307,7 @@ function exposeDebug() {
     playMusic,
     toggleMusic,
     handleCommand,
+    handleWake,
     avatar: els.avatar,
     syncAvatar,
   }

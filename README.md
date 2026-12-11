@@ -210,6 +210,9 @@ mic-status.js    麦克风四态判定（纯函数）
 # 唤醒词剥离
 & "<node.exe>" tests/wake.test.mjs
 
+# 休眠/唤醒 UI 评测（服务在跑 + 远程调试 Edge；13 条断言）
+& "<node.exe>" scripts/eval-sleep.mjs
+
 # 聊天 UI 评测（服务在跑 + 远程调试 Edge；10 条断言）
 & "<node.exe>" scripts/eval-chat.mjs
 

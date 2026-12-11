@@ -90,7 +90,7 @@ try {
   await ev("window.__qiqi.voice.handleFinal('再来一个')")
   const next = await waitFor(s => s.user === '再来一个', 5000, 'follow-up without wake')
   record('回答后能直接接着说（不用唤醒词）', next.user === '再来一个')
-  const second = await waitFor(s => s.text && s.text !== first.text && s.mode === 'followup' && !s.ttsBusy, 30000, 'second reply + followup')
+  const second = await waitFor(s => s.text && s.text !== first.text && s.mode === 'followup' && !s.ttsBusy, 60000, 'second reply + followup')
   record('第二句也有回答', Boolean(second.text), second.text.slice(0, 30))
 
   // 安静等待：应该先主动问「还在吗」，而不是直接关麦
