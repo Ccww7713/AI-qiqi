@@ -46,7 +46,8 @@ export const config = {
   },
   edgeTts: {
     url: process.env.QI_QI_EDGE_TTS_URL || 'wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1',
-    token: '6A5AA1D4EAFF4E9FB37E23D68491D6F4',
+    // Edge 朗读的客户端公开 token（不是账号密钥，Edge/edge-tts 客户端通用）；可用环境变量覆盖。
+    token: process.env.QI_QI_EDGE_TTS_TOKEN || '6A5AA1D4EAFF4E9FB37E23D68491D6F4',
     version: '143.0.3650.75',
     voice: process.env.QI_QI_EDGE_VOICE || 'zh-CN-YunxiaNeural',
   },

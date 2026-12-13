@@ -1,7 +1,7 @@
 # 奇奇（Qiqi）· 项目当前进度交接单
 
 交接时间：2026-12-02 13:20（Asia/Shanghai）
-项目根目录：`D:\deepseek-harness\default-workspace\qiqi`
+项目根目录：`AI-qiqi/`（仓库根目录）
 当前服务：`http://127.0.0.1:5288` 正在运行，`/api/health` 返回 200（model=`deepseek-v4.1-flash`，voice=`zh_male_naiqimengwa_uranus_bigtts`，TTS/ASR 均可用）
 当前阶段：**五步计划全部完成**，是一个可在本机演示的完整 MVP；没有公网地址，公网隧道已关闭。
 
@@ -144,7 +144,7 @@
 
 ### 启动
 
-    cd D:\deepseek-harness\default-workspace\qiqi
+    cd AI-qiqi
     .\start.cmd
 
 或：
@@ -156,10 +156,10 @@
 
 ### 环境
 
-- Node：`C:\Users\Corinna\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe`
-- Python（Pillow 可用）：`C:\Users\Corinna\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`
+- Node：`node`（Node 24+）
+- Python（Pillow 可用）：`python`
 - 曲库：`vendor/meting/`（pnpm 装的 @eldment/meting-agent，用自带 Node 24.21 跑；重装命令见第 6 节）
-- 凭据：`C:\Users\Corinna\.dsh\.credentials.yaml`
+- 凭据：`~/.dsh/.credentials.yaml`（本机文件，不入库）
   - `AIHUB_ARK_PLAN_API_KEY`（DeepSeek + Seedream）
   - `AIHUB_DEEPSEEK_API_KEY`（搜索）
   - `AIHUB_MINIMAX_API_KEY`（视频）

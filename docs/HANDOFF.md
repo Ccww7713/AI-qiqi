@@ -1,7 +1,7 @@
 # 奇奇（Qiqi）· 完整交接单
 
 交接时间：2026-12-05 14:20（Asia/Shanghai）
-项目根目录：`D:\deepseek-harness\default-workspace\qiqi`
+项目根目录：`AI-qiqi/`（仓库根目录）
 当前服务：`http://127.0.0.1:5288` 正在运行，`/api/health` 返回 200（进程号每次重启都会变，以 health 为准）
 当前定位：**本机可完整演示的 MVP**；没有公网地址；没有半成品或未验证的分支改动。
 
@@ -427,7 +427,7 @@ $env:CDP_PORT=9371
 ### 启动
 
 ```powershell
-cd D:\deepseek-harness\default-workspace\qiqi
+cd AI-qiqi
 .\start.cmd
 ```
 
@@ -438,10 +438,10 @@ cd D:\deepseek-harness\default-workspace\qiqi
 
 ### 环境路径
 
-- Node：`C:\Users\Corinna\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe`（v24.21）
+- Node：`node`（Node 24+，用 `node --version` 确认）
 - pnpm：`...\dependencies\pnpm\bin\pnpm.mjs`（本机**没有** npm/npx）
 - Python（Pillow 可用）：`...\dependencies\python\python.exe`
-- 凭据：`C:\Users\Corinna\.dsh\.credentials.yaml`
+- 凭据：`~/.dsh/.credentials.yaml`（本机文件，不入库）
   - `AIHUB_ARK_PLAN_API_KEY`（DeepSeek + Seedream）
   - `AIHUB_DEEPSEEK_API_KEY`（搜索）
   - `AIHUB_MINIMAX_API_KEY`（视频）
